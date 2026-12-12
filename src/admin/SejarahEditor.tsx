@@ -129,18 +129,29 @@ export const SejarahEditor: React.FC = () => {
     setMsg('Tersimpan. Website publik sudah diperbarui.');
   };
 
-  const btn = (active: boolean) => `rounded-lg p-1.5 ${active ? 'bg-[#115E59] text-white' : 'text-zinc-600 hover:bg-zinc-100'}`;
+  const btn = (active: boolean) => `rounded-lg p-1.5 ${active ? 'bg-[#1E3A5F] text-white' : 'text-zinc-600 hover:bg-zinc-100'}`;
 
-  if (!ready) return <p className="text-sm text-zinc-500">Memuat…</p>;
+  if (!ready) {
+    return (
+      <div className="grid gap-5 xl:grid-cols-2 animate-pulse">
+        <div className="space-y-3">
+          <div className="h-10 rounded-xl bg-white border border-slate-200" />
+          <div className="h-36 rounded-2xl bg-white border border-slate-200" />
+          <div className="h-28 rounded-2xl bg-white border border-slate-200" />
+        </div>
+        <div className="h-80 rounded-2xl bg-white border border-slate-200" />
+      </div>
+    );
+  }
 
   return (
     <div className="grid gap-5 xl:grid-cols-2">
       <section className="space-y-4">
         <div className="flex items-center justify-between">
-          <h1 className="text-lg font-bold text-teal-950">Sejarah</h1>
+          <h1 className="text-lg font-bold text-[#1E3A5F]">Sejarah</h1>
           {canEdit && (
             <button onClick={save} disabled={status === 'saving'}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#115E59] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+              className="inline-flex items-center gap-2 rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 transition-colors cursor-pointer">
               <Save size={16} /> {status === 'saving' ? 'Menyimpan…' : 'Simpan'}
             </button>
           )}

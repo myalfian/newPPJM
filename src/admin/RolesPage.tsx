@@ -18,13 +18,15 @@ import {
   PERM_ACTIONS,
   TEN_ROLES,
   colOf,
+  formatBackendError,
   type PermAction,
   type PermRow,
 } from './permissions';
 
 export const RolesPage: React.FC = () => {
   const admin = useOutletContext<AdminOutletContext>();
-  const canEdit = admin.can('roles', 'edit') || admin.profile?.role === 'super_admin';
+  // Strictly synchronized with backend RLS: only super_admin may mutate role_permissions
+  const canEdit = admin.profile?.role === 'super_admin';
   const [selectedRoleFilter, setSelectedRoleFilter] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -72,7 +74,7 @@ export const RolesPage: React.FC = () => {
 
     setSavingGuest(null);
     if (error) {
-      setErr('Gagal memperbarui izin guest: ' + error.message);
+      setErr(formatBackendError(error, 'Gagal memperbarui izin tampilan publik.').message);
       // rollback
       setGuestViews((prev) => ({ ...prev, [sectionKey]: !newValue }));
       return;
@@ -81,7 +83,7 @@ export const RolesPage: React.FC = () => {
   };
 
   const toggle = async (role: string, section: string, action: PermAction, value: boolean) => {
-    if (role === 'super_admin') return; // Super admin always has full access
+    if (!canEdit || role === 'super_admin') return; // Super admin only
     setErr('');
     const cellKey = `${role}:${section}:${action}`;
     setSavingCell(cellKey);

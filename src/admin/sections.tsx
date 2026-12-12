@@ -722,7 +722,7 @@ export const CRUD_SECTIONS: CrudSection[] = [
     orderField: 'order_index', activeField: 'is_active', sort: { col: 'created_at', asc: false },
     fields: [
       { key: 'title', label: 'Judul Foto', kind: 'text', required: true },
-      { key: 'category', label: 'Kategori', kind: 'select', options: ['Kegiatan OSIS', 'Rapat', 'Lomba', 'Kejahatan', 'Dokumentasi'], defaultValue: 'Kegiatan OSIS' },
+      { key: 'category', label: 'Kategori', kind: 'select', options: ['Kegiatan OSIS', 'Rapat', 'Lomba', 'Kegiatan', 'Dokumentasi'], defaultValue: 'Kegiatan OSIS' },
       { key: 'description', label: 'Keterangan', kind: 'textarea' },
       { key: 'image_url', label: 'Foto (Otomatis WebP)', kind: 'image', required: true },
       { key: 'location', label: 'Lokasi', kind: 'select', options: GALERI_LOCATION_OPTIONS.slice(0, 8), defaultValue: 'Aula Utama PP. Jauharul Maknuun' },
@@ -817,7 +817,7 @@ export const CRUD_SECTIONS: CrudSection[] = [
     fields: [
       { key: 'name', label: 'Nama', kind: 'text', required: true },
       { key: 'position', label: 'Jabatan', kind: 'text', required: true },
-      { key: 'class', label: 'Kelas', kind: 'select', options: ['Kelas 7A', 'Kelas 7B', 'Kelas 8A', 'Kelas 8B', 'Kelas 9A', 'Kelas 9B'], defaultValue: 'Kelas 8A' },
+      { key: 'class', label: 'Kelas', kind: 'select', options: ['Kelas 7 A', 'Kelas 7 B', 'Kelas 8 A', 'Kelas 8 B', 'Kelas 9 A', 'Kelas 9 B', 'Kelas Temporary'], defaultValue: 'Kelas 8 A' },
       { key: 'level', label: 'Tingkat (angka)', kind: 'number', defaultValue: 1 },
       { key: 'period', label: 'Periode', kind: 'text', placeholder: '2026-2027', defaultValue: '2026-2027' },
       { key: 'motto', label: 'Motto', kind: 'text' },
@@ -831,7 +831,7 @@ export const CRUD_SECTIONS: CrudSection[] = [
     fields: [
       { key: 'name', label: 'Nama Lengkap', kind: 'text', required: true },
       { key: 'position', label: 'Jabatan', kind: 'text', required: true },
-      { key: 'class', label: 'Kelas', kind: 'select', options: ['Kelas 7A', 'Kelas 7B', 'Kelas 8A', 'Kelas 8B', 'Kelas 9A', 'Kelas 9B'], defaultValue: 'Kelas 8A' },
+      { key: 'class', label: 'Kelas', kind: 'select', options: ['Kelas 7 A', 'Kelas 7 B', 'Kelas 8 A', 'Kelas 8 B', 'Kelas 9 A', 'Kelas 9 B', 'Kelas Temporary'], defaultValue: 'Kelas 8 A' },
       { key: 'level', label: 'Tingkat', kind: 'number', defaultValue: 1 },
       { key: 'period', label: 'Periode', kind: 'text', defaultValue: '2026-2027' },
       { key: 'motto', label: 'Motto', kind: 'text' },
@@ -844,7 +844,7 @@ export const CRUD_SECTIONS: CrudSection[] = [
     orderField: 'order_index', activeField: 'is_active', sort: { col: 'created_at', asc: false },
     fields: [
       { key: 'title', label: 'Judul Foto', kind: 'text', required: true },
-      { key: 'category', label: 'Kategori', kind: 'select', options: ['Kegiatan OSIS', 'Rapat', 'Lomba', 'Kejahatan', 'Dokumentasi'], defaultValue: 'Kegiatan OSIS' },
+      { key: 'category', label: 'Kategori', kind: 'select', options: ['Kegiatan OSIS', 'Rapat', 'Lomba', 'Kegiatan', 'Dokumentasi'], defaultValue: 'Kegiatan OSIS' },
       { key: 'description', label: 'Keterangan', kind: 'textarea' },
       { key: 'image_url', label: 'Foto (Otomatis WebP)', kind: 'image', required: true },
       { key: 'location', label: 'Lokasi', kind: 'select', options: GALERI_LOCATION_OPTIONS.slice(0, 8), defaultValue: 'Aula Utama PP. Jauharul Maknuun' },

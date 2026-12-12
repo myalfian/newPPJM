@@ -6,6 +6,7 @@ import {
   GripVertical, Trash2, Plus, Save, ImagePlus, Eye, EyeOff, Search, ChevronDown, ChevronUp,
   Bold, Italic, List, Monitor, Tablet, Smartphone, Sparkles, Layers, CheckCircle2, AlertCircle,
   HelpCircle, Info, FileText, Image, Calendar, BarChart3, Code as CodeIcon, ExternalLink,
+  RefreshCw, ChevronLeft, ChevronRight, ArrowUpDown,
 } from 'lucide-react';
 import {
   DndContext, closestCenter, PointerSensor, KeyboardSensor, useSensor, useSensors, type DragEndEvent,
@@ -18,6 +19,7 @@ import { db } from './useAdminSession';
 import type { AdminOutletContext } from './AdminLayout';
 import { crudByKey, type CrudSection, type Field } from './sections';
 import { getFieldGuide } from './adminFieldGuides';
+import { formatBackendError, validateUploadFile } from './permissions';
 import { convertImageToWebP, formatBytes } from '../lib/webpConverter';
 import { invalidateCache } from '../lib/queryCache';
 import { invalidateMasterKelasCache } from '../constants/kelas';
@@ -28,7 +30,7 @@ type Draft = Record<string, string | boolean>;
 type Device = 'desktop' | 'tablet' | 'mobile';
 const WIDTH: Record<Device, string> = { desktop: '100%', tablet: '768px', mobile: '390px' };
 const MAX_RAW_IMAGE = 20 * 1024 * 1024; // Allow up to 20 MB camera photos; auto-compressed to ~120 KB WebP
-const input = 'w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-sm disabled:bg-zinc-50 focus:border-[#115E59] focus:outline-none focus:ring-2 focus:ring-[#115E59]/15';
+const input = 'w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-sm disabled:bg-zinc-50 focus:border-[#1E3A5F] focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/15';
 
 const slugify = (s: string) =>
   s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9\s-]/g, '').trim().replace(/\s+/g, '-').slice(0, 80);
@@ -827,19 +829,34 @@ const Item: React.FC<{
           )}
           <div className="flex items-center justify-between pt-1">
             {canDelete ? (
-              <button onClick={onDelete} className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-600">
+              <button type="button" onClick={onDelete} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors cursor-pointer">
                 <Trash2 size={14} /> Hapus
               </button>
             ) : (
-              <span />
+              <span
+                title="Peran Anda tidak memiliki izin menghapus item ini"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 cursor-not-allowed select-none"
+              >
+                <Trash2 size={14} /> Hapus (Terkunci)
+              </span>
             )}
-            {canEdit && (
+            {canEdit ? (
               <button
+                type="button"
                 onClick={onSave}
                 disabled={saving}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#115E59] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 transition-colors cursor-pointer"
               >
                 <Save size={15} /> {saving ? 'Menyimpan…' : 'Simpan Perubahan'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled
+                title="Mode baca saja — peran Anda tidak memiliki izin mengubah item ini"
+                className="inline-flex items-center gap-2 rounded-xl bg-slate-200 px-4 py-2 text-sm font-semibold text-slate-500 cursor-not-allowed"
+              >
+                <Save size={15} /> Hanya Lihat
               </button>
             )}
           </div>
@@ -862,6 +879,11 @@ const Editor: React.FC<{ sec: CrudSection }> = ({ sec }) => {
   const [openId, setOpenId] = useState<string | null>(null);
   const [newRow, setNewRow] = useState<Draft | null>(null);
   const [q, setQ] = useState('');
+  const [sortMode, setSortMode] = useState<'default' | 'title_asc' | 'active_first'>('default');
+  const [page, setPage] = useState(1);
+  const pageSize = 15;
+  const [confirmDeleteRow, setConfirmDeleteRow] = useState<Row | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [device, setDevice] = useState<Device>('desktop');
   const [savingId, setSavingId] = useState<string | null>(null);
   const [status, setStatus] = useState<'idle' | 'error' | 'ok'>('idle');
@@ -869,18 +891,16 @@ const Editor: React.FC<{ sec: CrudSection }> = ({ sec }) => {
   const [ready, setReady] = useState(false);
 
   const load = useCallback(async () => {
+    setLoadFailed(false);
     const { data, error } = await db
       .from(sec.table)
       .select('*')
       .order(sec.sort.col, { ascending: sec.sort.asc })
       .limit(300);
     if (error) {
+      setLoadFailed(true);
       setStatus('error');
-      if (error.code === '42501' || error.message.toLowerCase().includes('violates row-level security')) {
-        setMsg(`Akses Ditolak (403): Peran Anda tidak memiliki izin melihat data "${sec.label}".`);
-      } else {
-        setMsg(`Gagal memuat data: ${error.message}`);
-      }
+      setMsg(formatBackendError(error, `Gagal memuat data "${sec.label}".`).message);
     }
     const list = ((data as Row[] | null) ?? []).map((r) => ({ ...r, id: String(r.id) }));
     setRows(list);
@@ -892,6 +912,8 @@ const Editor: React.FC<{ sec: CrudSection }> = ({ sec }) => {
     setReady(false);
     setOpenId(null);
     setNewRow(null);
+    setConfirmDeleteRow(null);
+    setPage(1);
     setMsg('');
     void load();
   }, [load]);
@@ -912,8 +934,9 @@ const Editor: React.FC<{ sec: CrudSection }> = ({ sec }) => {
 
   /** Automatically converts uploaded image into lightweight WebP before uploading to Supabase Storage */
   const upload = async (rawFile: File): Promise<string | null> => {
-    if (rawFile.size > MAX_RAW_IMAGE) {
-      fail('Ukuran file asli maksimal 20 MB.');
+    const check = validateUploadFile(rawFile, { kind: 'image', maxBytes: MAX_RAW_IMAGE });
+    if (!check.ok) {
+      fail(check.error);
       return null;
     }
 
@@ -936,7 +959,7 @@ const Editor: React.FC<{ sec: CrudSection }> = ({ sec }) => {
     });
 
     if (error) {
-      fail(`Gagal mengunggah gambar: ${error.message}`);
+      fail(formatBackendError(error, 'Gagal mengunggah gambar. Pastikan Anda memiliki izin unggah.').message);
       return null;
     }
 
@@ -969,10 +992,7 @@ const Editor: React.FC<{ sec: CrudSection }> = ({ sec }) => {
       const payload = toPayload(sec, drafts[row.id]);
       const { error } = await db.from(sec.table).update(payload).eq('id', row.id);
       if (error) {
-        if (error.code === '42501' || error.message.toLowerCase().includes('violates row-level security')) {
-          throw new Error(`Akses Ditolak (403): Peran Anda tidak memiliki izin untuk menyimpan perubahan pada "${sec.label}".`);
-        }
-        throw new Error(`Gagal menyimpan perubahan: ${error.message}`);
+        throw new Error(formatBackendError(error, `Gagal menyimpan perubahan pada "${sec.label}".`).message);
       }
       refreshCaches();
       await load();
@@ -990,22 +1010,19 @@ const Editor: React.FC<{ sec: CrudSection }> = ({ sec }) => {
       const payload = toPayload(sec, newRow);
       if (sec.authorField && admin.session) payload[sec.authorField] = admin.session.user.id;
       if (sec.orderField) payload[sec.orderField] = rows.length;
-      if (sec.activeField) payload[sec.activeField] = true;
-      if (sec.publishedAtField && !payload[sec.publishedAtField]) {
+      if (sec.activeField) payload[sec.activeField] = canPublish;
+      if (sec.publishedAtField && canPublish && !payload[sec.publishedAtField]) {
         payload[sec.publishedAtField] = new Date().toISOString();
       }
 
       const { error } = await db.from(sec.table).insert(payload);
       if (error) {
-        if (error.code === '42501' || error.message.toLowerCase().includes('violates row-level security')) {
-          throw new Error(`Akses Ditolak (403): Peran Anda tidak memiliki izin untuk menambah data pada "${sec.label}".`);
-        }
-        throw new Error(`Gagal menambah data: ${error.message}`);
+        throw new Error(formatBackendError(error, `Gagal menambah data pada "${sec.label}".`).message);
       }
       refreshCaches();
       setNewRow(null);
       await load();
-      ok('Data baru berhasil ditambahkan dan dipublikasikan.');
+      ok(canPublish ? 'Data baru berhasil ditambahkan dan dipublikasikan.' : 'Draft baru berhasil disimpan.');
     } catch (e) {
       fail((e as Error).message);
     }
@@ -1013,8 +1030,7 @@ const Editor: React.FC<{ sec: CrudSection }> = ({ sec }) => {
   };
 
   const removeRow = async (row: Row) => {
-    if (!window.confirm('Hapus data ini? Tindakan ini tidak bisa dibatalkan.')) return;
-
+    setConfirmDeleteRow(null);
     // Clean up associated files from Supabase Storage (prevent orphan files)
     const storageFiles = extractStoragePaths(row);
     if (storageFiles.length > 0) {
@@ -1022,17 +1038,14 @@ const Editor: React.FC<{ sec: CrudSection }> = ({ sec }) => {
         await Promise.allSettled(
           storageFiles.map((sf) => db.storage.from(sf.bucket).remove([sf.path]))
         );
-      } catch (err) {
-        console.warn('Storage cleanup notice:', err);
+      } catch {
+        // non-blocking cleanup
       }
     }
 
     const { error } = await db.from(sec.table).delete().eq('id', row.id);
     if (error) {
-      if (error.code === '42501' || error.message.toLowerCase().includes('violates row-level security')) {
-        return fail(`Akses Ditolak (403): Peran Anda tidak memiliki izin menghapus data pada "${sec.label}".`);
-      }
-      return fail(`Gagal menghapus data: ${error.message}`);
+      return fail(formatBackendError(error, `Gagal menghapus data pada "${sec.label}".`).message);
     }
     refreshCaches();
     await load();
@@ -1048,10 +1061,7 @@ const Editor: React.FC<{ sec: CrudSection }> = ({ sec }) => {
     }
     const { error } = await db.from(sec.table).update(patch).eq('id', row.id);
     if (error) {
-      if (error.code === '42501' || error.message.toLowerCase().includes('violates row-level security')) {
-        return fail(`Akses Ditolak (403): Peran Anda tidak memiliki izin menerbitkan data pada "${sec.label}".`);
-      }
-      return fail(`Gagal mengubah status tampil: ${error.message}`);
+      return fail(formatBackendError(error, `Gagal mengubah status tampil pada "${sec.label}".`).message);
     }
     refreshCaches();
     await load();
@@ -1076,19 +1086,46 @@ const Editor: React.FC<{ sec: CrudSection }> = ({ sec }) => {
 
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
-    if (!t) return rows;
-    return rows.filter((r) =>
-      [sec.titleField, sec.subtitleField, sec.badgeField].some(
-        (k) => k && String(r[k] ?? '').toLowerCase().includes(t),
-      ),
-    );
-  }, [rows, q, sec]);
+    let list = !t
+      ? [...rows]
+      : rows.filter((r) =>
+          [sec.titleField, sec.subtitleField, sec.badgeField].some(
+            (k) => k && String(r[k] ?? '').toLowerCase().includes(t),
+          ),
+        );
+    if (sortMode === 'title_asc') {
+      list.sort((a, b) => String(a[sec.titleField] ?? '').localeCompare(String(b[sec.titleField] ?? ''), 'id'));
+    } else if (sortMode === 'active_first' && sec.activeField) {
+      list.sort((a, b) => Number(b[sec.activeField!] !== false) - Number(a[sec.activeField!] !== false));
+    }
+    return list;
+  }, [rows, q, sec, sortMode]);
 
-  const devBtn = (a: boolean) => `rounded-lg p-1.5 ${a ? 'bg-[#115E59] text-white' : 'text-zinc-600 hover:bg-zinc-100'}`;
-  const sortable = Boolean(sec.orderField && canEdit && !q);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedRows = useMemo(
+    () => filtered.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filtered, safePage],
+  );
+
+  const devBtn = (a: boolean) => `rounded-lg p-1.5 ${a ? 'bg-[#1E3A5F] text-white' : 'text-zinc-600 hover:bg-zinc-100'}`;
+  const sortable = Boolean(sec.orderField && canEdit && !q && sortMode === 'default');
 
   if (!canView) return <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Anda tidak punya akses melihat bagian ini.</p>;
-  if (!ready) return <p className="text-sm text-zinc-500">Memuat…</p>;
+  if (!ready) {
+    return (
+      <div className="grid gap-5 xl:grid-cols-2 animate-pulse" aria-label="Memuat data">
+        <div className="space-y-3">
+          <div className="h-12 rounded-xl bg-white border border-slate-200" />
+          <div className="h-10 rounded-xl bg-white border border-slate-200" />
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-16 rounded-2xl bg-white border border-slate-200" />
+          ))}
+        </div>
+        <div className="h-96 rounded-2xl bg-white border border-slate-200" />
+      </div>
+    );
+  }
 
   const visible = sec.activeField
     ? filtered.filter((r) => r[sec.activeField!] !== false && r[sec.activeField!] != null)
@@ -1105,24 +1142,34 @@ const Editor: React.FC<{ sec: CrudSection }> = ({ sec }) => {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {canCreate && (
+            {canCreate && admin.can('bulk_content', 'view') && (
               <Link
                 to={`/admin/bulk?table=${sec.key}`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#115E59]/30 bg-teal-50/70 px-3 py-2 text-xs font-bold text-[#115E59] hover:bg-teal-100/70 transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#1E3A5F]/25 bg-[#1E3A5F]/5 px-3 py-2 text-xs font-bold text-[#1E3A5F] hover:bg-[#1E3A5F]/10 transition-colors"
               >
                 <Layers size={14} /> Bulk Upload / Massal
               </Link>
             )}
-            {canCreate && (
+            {canCreate ? (
               <button
+                type="button"
                 onClick={() => {
                   setNewRow(toDraft(sec, null));
                   setOpenId(null);
                   setMsg('');
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#115E59] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#0F4C48] transition-colors shadow-xs"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] px-3.5 py-2 text-sm font-semibold text-white transition-colors shadow-xs cursor-pointer"
               >
                 <Plus size={15} /> Tambah {sec.label}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled
+                title="Peran Anda tidak memiliki izin menambah data baru pada bagian ini"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-500 cursor-not-allowed"
+              >
+                <Plus size={14} /> Tambah (Terkunci)
               </button>
             )}
           </div>
@@ -1149,24 +1196,62 @@ const Editor: React.FC<{ sec: CrudSection }> = ({ sec }) => {
         {msg && (
           <div
             role="status"
-            className={`flex items-start gap-2 rounded-xl border p-3 text-xs font-medium ${
+            className={`flex items-start justify-between gap-2 rounded-xl border p-3 text-xs font-medium ${
               status === 'error'
                 ? 'border-red-200 bg-red-50 text-red-700'
                 : 'border-emerald-200 bg-emerald-50 text-emerald-800'
             }`}
           >
-            {status === 'error' ? (
-              <AlertCircle size={15} className="shrink-0 mt-0.5 text-red-600" />
-            ) : (
-              <CheckCircle2 size={15} className="shrink-0 mt-0.5 text-emerald-600" />
+            <div className="flex items-start gap-2">
+              {status === 'error' ? (
+                <AlertCircle size={15} className="shrink-0 mt-0.5 text-red-600" />
+              ) : (
+                <CheckCircle2 size={15} className="shrink-0 mt-0.5 text-emerald-600" />
+              )}
+              <span>{msg}</span>
+            </div>
+            {loadFailed && (
+              <button
+                type="button"
+                onClick={() => void load()}
+                className="inline-flex items-center gap-1 rounded-lg bg-white border border-red-200 px-2.5 py-1 text-[11px] font-bold text-red-700 hover:bg-red-100 shrink-0 cursor-pointer"
+              >
+                <RefreshCw size={12} /> Coba Lagi
+              </button>
             )}
-            <span>{msg}</span>
           </div>
         )}
 
-        <div className="relative">
-          <Search size={15} className="absolute left-3 top-3 text-zinc-400" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari…" className={`${input} pl-9`} />
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="relative flex-1">
+            <Search size={15} className="absolute left-3 top-3 text-zinc-400" />
+            <input
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Cari data…"
+              aria-label={`Cari ${sec.label}`}
+              className={`${input} pl-9`}
+            />
+          </div>
+          <div className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-slate-600 shrink-0">
+            <ArrowUpDown size={13} className="text-slate-400" />
+            <select
+              aria-label="Urutkan daftar"
+              value={sortMode}
+              onChange={(e) => {
+                setSortMode(e.target.value as 'default' | 'title_asc' | 'active_first');
+                setPage(1);
+              }}
+              className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none"
+            >
+              <option value="default">Urutan Default</option>
+              <option value="title_asc">Judul A–Z</option>
+              {sec.activeField && <option value="active_first">Aktif Dulu</option>}
+            </select>
+          </div>
         </div>
 
         {newRow && (
@@ -1204,46 +1289,125 @@ const Editor: React.FC<{ sec: CrudSection }> = ({ sec }) => {
                 type="button"
                 onClick={createRow}
                 disabled={savingId === 'new'}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#115E59] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 hover:bg-[#0F4C48]"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 transition-colors cursor-pointer"
               >
                 <Save size={15} />
-                {savingId === 'new' ? 'Menyimpan…' : 'Simpan & Publikasikan'}
+                {savingId === 'new' ? 'Menyimpan…' : canPublish ? 'Simpan & Publikasikan' : 'Simpan Draft'}
               </button>
             </div>
           </div>
         )}
 
         {filtered.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-zinc-300 p-6 text-center text-sm text-zinc-500">Belum ada data.</p>
+          <div className="rounded-xl border border-dashed border-zinc-300 bg-white p-6 text-center space-y-2">
+            <p className="text-sm font-semibold text-slate-700">
+              {q ? `Tidak ada hasil untuk "${q}".` : `Belum ada data pada ${sec.label}.`}
+            </p>
+            {canCreate && !q && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNewRow(toDraft(sec, null));
+                  setOpenId(null);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
+              >
+                <Plus size={14} /> Tambah Data Pertama
+              </button>
+            )}
+          </div>
         ) : (
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-            <SortableContext items={filtered.map((r) => r.id)} strategy={verticalListSortingStrategy}>
-              <div className="space-y-2">
-                {filtered.map((r) => (
-                  <Item
-                    key={r.id}
-                    sec={sec}
-                    row={r}
-                    draft={drafts[r.id] ?? toDraft(sec, r)}
-                    open={openId === r.id}
-                    sortable={sortable}
-                    canEdit={canEdit}
-                    canDelete={canDelete}
-                    canPublish={canPublish}
-                    saving={savingId === r.id}
-                    onToggleOpen={() => setOpenId((c) => (c === r.id ? null : r.id))}
-                    onDraft={(k, v) =>
-                      setDrafts((d) => ({ ...d, [r.id]: { ...(d[r.id] ?? toDraft(sec, r)), [k]: v } }))
-                    }
-                    onSave={() => saveRow(r)}
-                    onDelete={() => removeRow(r)}
-                    onToggleActive={() => toggleActive(r)}
-                    onUpload={upload}
-                  />
-                ))}
+          <>
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+              <SortableContext items={pagedRows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
+                <div className="space-y-2">
+                  {pagedRows.map((r) => (
+                    <Item
+                      key={r.id}
+                      sec={sec}
+                      row={r}
+                      draft={drafts[r.id] ?? toDraft(sec, r)}
+                      open={openId === r.id}
+                      sortable={sortable}
+                      canEdit={canEdit}
+                      canDelete={canDelete}
+                      canPublish={canPublish}
+                      saving={savingId === r.id}
+                      onToggleOpen={() => setOpenId((c) => (c === r.id ? null : r.id))}
+                      onDraft={(k, v) =>
+                        setDrafts((d) => ({ ...d, [r.id]: { ...(d[r.id] ?? toDraft(sec, r)), [k]: v } }))
+                      }
+                      onSave={() => saveRow(r)}
+                      onDelete={() => setConfirmDeleteRow(r)}
+                      onToggleActive={() => toggleActive(r)}
+                      onUpload={upload}
+                    />
+                  ))}
+                </div>
+              </SortableContext>
+            </DndContext>
+
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between pt-2 text-xs text-slate-600">
+                <span>
+                  Menampilkan {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, filtered.length)} dari {filtered.length} item
+                </span>
+                <div className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    aria-label="Halaman sebelumnya"
+                    className="rounded-lg border border-slate-200 bg-white p-1.5 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                  >
+                    <ChevronLeft size={14} />
+                  </button>
+                  <span className="font-bold text-[#1E3A5F] px-1.5">
+                    {safePage} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    aria-label="Halaman berikutnya"
+                    className="rounded-lg border border-slate-200 bg-white p-1.5 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                  >
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
               </div>
-            </SortableContext>
-          </DndContext>
+            )}
+          </>
+        )}
+
+        {/* Destructive Delete Confirmation Modal */}
+        {confirmDeleteRow && (
+          <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4 backdrop-blur-xs" role="dialog" aria-modal="true" aria-label="Konfirmasi hapus data">
+            <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl border border-slate-200 space-y-4">
+              <div className="space-y-1">
+                <h2 className="text-base font-extrabold text-slate-900">Hapus Data Ini?</h2>
+                <p className="text-xs text-slate-600">
+                  Item <strong>{String(confirmDeleteRow[sec.titleField] ?? '(tanpa judul)')}</strong> dan berkas gambar terkait akan dihapus permanen.
+                </p>
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteRow(null)}
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void removeRow(confirmDeleteRow)}
+                  className="rounded-xl bg-red-600 hover:bg-red-700 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
+                >
+                  Ya, Hapus Permanen
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Android Floating Action Button (FAB) for Mobile Add Data */}
@@ -1256,7 +1420,7 @@ const Editor: React.FC<{ sec: CrudSection }> = ({ sec }) => {
               setMsg('');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] right-4 z-20 lg:hidden flex items-center justify-center w-13 h-13 rounded-full bg-[#115E59] text-white shadow-lg shadow-teal-950/20 active:scale-90 transition-transform cursor-pointer border border-emerald-400/30"
+            className="fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] right-4 z-20 lg:hidden flex items-center justify-center w-13 h-13 rounded-full bg-[#1E3A5F] text-white shadow-lg shadow-slate-950/25 active:scale-90 transition-transform cursor-pointer border border-blue-400/30"
             aria-label={`Tambah ${sec.label}`}
             title={`Tambah ${sec.label}`}
           >

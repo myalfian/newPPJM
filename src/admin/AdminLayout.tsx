@@ -3,10 +3,10 @@ import { NavLink, Outlet, Link, useLocation, Navigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   LayoutDashboard, Layout, Landmark, History, Building2, ShieldCheck, Users, UserCircle2, ChevronsLeft, ChevronsRight,
-  ExternalLink, LogOut, Menu, X, ChevronRight, ChevronDown, Layers, SlidersHorizontal, BookOpen, MoreHorizontal, Sparkles,
+  ExternalLink, LogOut, Menu, X, ChevronRight, ChevronDown, Layers, SlidersHorizontal, BookOpen, MoreHorizontal, Sparkles, Lock,
 } from 'lucide-react';
 import { useAdminSession, type AdminSession } from './useAdminSession';
-import { STAFF_ROLES } from './permissions';
+import { getRoleMeta, resolveAdminSubrouteSection, STAFF_ROLES } from './permissions';
 import { CRUD_SECTIONS, type NavGroupKey } from './sections';
 import { UserMenu } from '../components/common/UserMenu';
 
@@ -24,7 +24,7 @@ const GROUPS: NavGroup[] = [
     title: 'Pusat Kendali & Beranda',
     items: [
       { to: '/admin', label: 'Ringkasan Dashboard', icon: LayoutDashboard },
-      { to: '/admin/bulk', label: 'Bulk Upload & Konten', icon: Layers, section: 'galeri_foto' },
+      { to: '/admin/bulk', label: 'Bulk Upload & Konten', icon: Layers, section: 'bulk_content' },
       { to: '/admin/readme', label: 'Panduan & Read Me', icon: BookOpen },
       sectionItem('sliders'),
       sectionItem('quick_menus'),
@@ -127,16 +127,27 @@ export const AdminLayout: React.FC = () => {
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
   if (admin.loading) {
-    return <div className="min-h-screen grid place-items-center bg-[#FAF7F0] text-sm text-teal-900">Memuat…</div>;
+    return (
+      <div className="min-h-screen bg-[#FAF7F0] p-6 animate-pulse">
+        <div className="max-w-6xl mx-auto space-y-4">
+          <div className="h-14 rounded-2xl bg-white border border-slate-200/80" />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-32 rounded-2xl bg-white border border-slate-200/80" />
+            ))}
+          </div>
+        </div>
+      </div>
+    );
   }
   if (!admin.session) return <Navigate to="/login?as=admin&from=guard&redirect=%2Fadmin#login-section" replace />;
   if (!admin.isStaff) {
     return (
       <div className="min-h-screen grid place-items-center bg-[#FAF7F0] p-6">
-        <div className="max-w-sm rounded-2xl border border-teal-900/10 bg-white p-6 text-center shadow-sm space-y-3">
-          <h1 className="text-lg font-bold text-teal-900">Akses ditolak</h1>
+        <div className="max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm space-y-3">
+          <h1 className="text-lg font-bold text-[#1E3A5F]">Akses ditolak</h1>
           <p className="text-sm text-zinc-600">Akun ini tidak terdaftar sebagai pengelola website.</p>
-          <button onClick={admin.signOut} className="rounded-xl bg-[#115E59] px-4 py-2 text-sm font-semibold text-white">
+          <button onClick={admin.signOut} className="rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] px-4 py-2 text-sm font-semibold text-white transition-colors">
             Keluar
           </button>
         </div>
@@ -144,11 +155,21 @@ export const AdminLayout: React.FC = () => {
     );
   }
 
-  const roleLabel = STAFF_ROLES.find((r) => r.value === admin.profile?.role)?.label ?? admin.profile?.role;
+  const roleMeta = getRoleMeta(admin.profile?.role);
+  const roleLabel = roleMeta.label || STAFF_ROLES.find((r) => r.value === admin.profile?.role)?.label || admin.profile?.role;
+  const requiredSection = resolveAdminSubrouteSection(pathname);
+  const isSubrouteAllowed = !requiredSection || admin.can(requiredSection, 'view');
+
   const visible = GROUPS.map((g) => ({
     ...g,
     items: g.items.filter((i) => !i.section || admin.can(i.section, 'view')),
   })).filter((g) => g.items.length > 0);
+
+  const primaryMobileRoute = admin.can('bulk_content', 'view')
+    ? { to: '/admin/bulk', label: 'Konten' }
+    : roleMeta.defaultRoute !== '/admin' && roleMeta.defaultRoute.startsWith('/admin')
+      ? { to: roleMeta.defaultRoute, label: 'Utama' }
+      : { to: '/admin', label: 'Modul' };
 
   const toggleGroup = (title: string) => {
     setCollapsedGroups((prev) => ({ ...prev, [title]: !prev[title] }));
@@ -187,7 +208,7 @@ export const AdminLayout: React.FC = () => {
                     title={i.label}
                     className={({ isActive }) =>
                       `flex items-center gap-3 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium transition-colors ${
-                        isActive ? 'bg-[#115E59] text-white shadow-sm' : 'text-teal-950/80 hover:bg-teal-900/5'
+                        isActive ? 'bg-[#1E3A5F] text-white shadow-sm' : 'text-slate-700 hover:bg-[#1E3A5F]/8 hover:text-[#1E3A5F]'
                       }`
                     }
                   >
@@ -204,9 +225,14 @@ export const AdminLayout: React.FC = () => {
   );
 
   const Brand = (
-    <div className="flex h-16 items-center gap-2.5 px-5 border-b border-teal-900/10">
-      <div className="grid h-9 w-9 place-items-center rounded-xl bg-[#115E59] text-xs font-black text-white">JM</div>
-      {!collapsed && <span className="text-sm font-bold text-teal-950">Admin PP Jauharul Maknuun</span>}
+    <div className="flex h-16 items-center gap-2.5 px-5 border-b border-slate-200/80">
+      <div className="grid h-9 w-9 place-items-center rounded-xl bg-[#1E3A5F] text-xs font-black text-white shadow-xs">JM</div>
+      {!collapsed && (
+        <div className="min-w-0">
+          <span className="block text-sm font-bold text-[#1E3A5F] truncate">Portal PPJM</span>
+          <span className="block text-[10.5px] font-semibold text-slate-500 truncate">{roleLabel}</span>
+        </div>
+      )}
     </div>
   );
 
@@ -255,23 +281,29 @@ export const AdminLayout: React.FC = () => {
           </button>
 
           {/* Android Monogram Badge on Mobile */}
-          <div className="lg:hidden grid h-8 w-8 place-items-center rounded-xl bg-[#115E59] text-[11px] font-black text-white shrink-0 shadow-xs">
+          <div className="lg:hidden grid h-8 w-8 place-items-center rounded-xl bg-[#1E3A5F] text-[11px] font-black text-white shrink-0 shadow-xs">
             JM
           </div>
 
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 text-xs sm:text-sm text-teal-900/70">
-            <span className="hidden sm:inline">Admin</span>
-            <ChevronRight size={14} className="hidden sm:block" />
-            <h1 className="truncate font-extrabold text-teal-950 text-xs sm:text-sm">
-              {CRUMBS[pathname] ?? 'Admin'}
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 text-xs sm:text-sm text-slate-500">
+            <span className={`hidden md:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold shrink-0 ${roleMeta.badgeClass}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${roleMeta.dotClass}`} />
+              {roleLabel}
+            </span>
+            <ChevronRight size={14} className="hidden md:block shrink-0" />
+            <h1 className="truncate font-extrabold text-[#1E3A5F] text-xs sm:text-sm">
+              {CRUMBS[pathname] ?? 'Panel Pengelola'}
             </h1>
           </div>
 
           <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+            <span className="hidden xl:inline-block text-xs font-semibold text-slate-600 truncate max-w-[180px]" title={admin.profile?.full_name}>
+              {admin.profile?.full_name}
+            </span>
             <Link
               to="/"
               target="_blank"
-              className="hidden xs:inline-flex items-center gap-1.5 rounded-xl border border-teal-900/15 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-teal-900 hover:bg-teal-900/5 transition-colors"
+              className="hidden xs:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#1E3A5F] hover:bg-[#1E3A5F]/5 transition-colors"
             >
               <ExternalLink size={13} /> <span className="hidden sm:inline">Lihat Web</span>
             </Link>
@@ -281,7 +313,35 @@ export const AdminLayout: React.FC = () => {
 
         {/* Content Body with Safe Bottom Spacing for Mobile Bottom Nav */}
         <main className="p-3.5 sm:p-6 pb-[calc(env(safe-area-inset-bottom)+84px)] lg:pb-8 max-w-[1920px] mx-auto min-w-0 overflow-x-hidden">
-          <Outlet context={admin satisfies AdminOutletContext} />
+          {!isSubrouteAllowed ? (
+            <div className="mx-auto max-w-md my-12 rounded-3xl border border-rose-200/80 bg-white p-6 sm:p-8 text-center shadow-sm space-y-4">
+              <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-rose-50 text-rose-600">
+                <Lock className="h-6 w-6" aria-hidden />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-900">Akses Modul Ditolak (403)</h2>
+                <p className="text-xs sm:text-sm text-slate-600">
+                  Peran <strong className="text-[#1E3A5F]">{roleLabel}</strong> tidak memiliki izin membuka halaman ini.
+                </p>
+              </div>
+              <div className="pt-1 flex flex-col sm:flex-row items-center justify-center gap-2">
+                <Link
+                  to={roleMeta.defaultRoute}
+                  className="w-full sm:w-auto inline-flex items-center justify-center rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] px-4 py-2.5 text-xs sm:text-sm font-bold text-white transition-colors"
+                >
+                  Ke Dashboard {roleMeta.shortLabel}
+                </Link>
+                <Link
+                  to="/admin"
+                  className="w-full sm:w-auto inline-flex items-center justify-center rounded-xl border border-slate-200 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                >
+                  Ringkasan Panel
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <Outlet context={admin satisfies AdminOutletContext} />
+          )}
         </main>
       </div>
 
@@ -293,13 +353,13 @@ export const AdminLayout: React.FC = () => {
           end
           className={({ isActive }) =>
             `flex flex-1 flex-col items-center justify-center py-1.5 px-1 rounded-xl text-[10px] font-bold transition-all active:scale-95 ${
-              isActive ? 'text-[#115E59]' : 'text-zinc-500 hover:text-zinc-800'
+              isActive ? 'text-[#1E3A5F]' : 'text-zinc-500 hover:text-zinc-800'
             }`
           }
         >
           {({ isActive }) => (
             <>
-              <div className={`p-1 rounded-xl transition-colors ${isActive ? 'bg-[#115E59]/10' : ''}`}>
+              <div className={`p-1 rounded-xl transition-colors ${isActive ? 'bg-[#1E3A5F]/10' : ''}`}>
                 <LayoutDashboard size={19} className={isActive ? 'stroke-[2.5]' : 'stroke-2'} />
               </div>
               <span className="truncate max-w-[64px]">Dashboard</span>
@@ -307,21 +367,21 @@ export const AdminLayout: React.FC = () => {
           )}
         </NavLink>
 
-        {/* Item 2: Bulk Konten */}
+        {/* Item 2: Primary Role Module (permission-gated) */}
         <NavLink
-          to="/admin/bulk"
+          to={primaryMobileRoute.to}
           className={({ isActive }) =>
             `flex flex-1 flex-col items-center justify-center py-1.5 px-1 rounded-xl text-[10px] font-bold transition-all active:scale-95 ${
-              isActive ? 'text-[#115E59]' : 'text-zinc-500 hover:text-zinc-800'
+              isActive ? 'text-[#1E3A5F]' : 'text-zinc-500 hover:text-zinc-800'
             }`
           }
         >
           {({ isActive }) => (
             <>
-              <div className={`p-1 rounded-xl transition-colors ${isActive ? 'bg-[#115E59]/10' : ''}`}>
+              <div className={`p-1 rounded-xl transition-colors ${isActive ? 'bg-[#1E3A5F]/10' : ''}`}>
                 <Layers size={19} className={isActive ? 'stroke-[2.5]' : 'stroke-2'} />
               </div>
-              <span className="truncate max-w-[64px]">Konten</span>
+              <span className="truncate max-w-[64px]">{primaryMobileRoute.label}</span>
             </>
           )}
         </NavLink>
@@ -331,13 +391,13 @@ export const AdminLayout: React.FC = () => {
           to={admin.profile?.role === 'super_admin' ? '/admin/slider-settings' : '/admin/readme'}
           className={({ isActive }) =>
             `flex flex-1 flex-col items-center justify-center py-1.5 px-1 rounded-xl text-[10px] font-bold transition-all active:scale-95 ${
-              isActive ? 'text-[#115E59]' : 'text-zinc-500 hover:text-zinc-800'
+              isActive ? 'text-[#1E3A5F]' : 'text-zinc-500 hover:text-zinc-800'
             }`
           }
         >
           {({ isActive }) => (
             <>
-              <div className={`p-1 rounded-xl transition-colors ${isActive ? 'bg-[#115E59]/10' : ''}`}>
+              <div className={`p-1 rounded-xl transition-colors ${isActive ? 'bg-[#1E3A5F]/10' : ''}`}>
                 {admin.profile?.role === 'super_admin' ? (
                   <SlidersHorizontal size={19} className={isActive ? 'stroke-[2.5]' : 'stroke-2'} />
                 ) : (
@@ -356,13 +416,13 @@ export const AdminLayout: React.FC = () => {
           to="/admin/profile"
           className={({ isActive }) =>
             `flex flex-1 flex-col items-center justify-center py-1.5 px-1 rounded-xl text-[10px] font-bold transition-all active:scale-95 ${
-              isActive ? 'text-[#115E59]' : 'text-zinc-500 hover:text-zinc-800'
+              isActive ? 'text-[#1E3A5F]' : 'text-zinc-500 hover:text-zinc-800'
             }`
           }
         >
           {({ isActive }) => (
             <>
-              <div className={`p-1 rounded-xl transition-colors ${isActive ? 'bg-[#115E59]/10' : ''}`}>
+              <div className={`p-1 rounded-xl transition-colors ${isActive ? 'bg-[#1E3A5F]/10' : ''}`}>
                 <UserCircle2 size={19} className={isActive ? 'stroke-[2.5]' : 'stroke-2'} />
               </div>
               <span className="truncate max-w-[64px]">Profil</span>
@@ -375,10 +435,10 @@ export const AdminLayout: React.FC = () => {
           type="button"
           onClick={() => setBottomSheetOpen(true)}
           className={`flex flex-1 flex-col items-center justify-center py-1.5 px-1 rounded-xl text-[10px] font-bold transition-all active:scale-95 cursor-pointer ${
-            bottomSheetOpen ? 'text-[#115E59]' : 'text-zinc-500 hover:text-zinc-800'
+            bottomSheetOpen ? 'text-[#1E3A5F]' : 'text-zinc-500 hover:text-zinc-800'
           }`}
         >
-          <div className={`p-1 rounded-xl transition-colors ${bottomSheetOpen ? 'bg-[#115E59]/10' : ''}`}>
+          <div className={`p-1 rounded-xl transition-colors ${bottomSheetOpen ? 'bg-[#1E3A5F]/10' : ''}`}>
             <MoreHorizontal size={19} className={bottomSheetOpen ? 'stroke-[2.5]' : 'stroke-2'} />
           </div>
           <span className="truncate max-w-[64px]">Lainnya</span>

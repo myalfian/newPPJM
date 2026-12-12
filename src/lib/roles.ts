@@ -1,70 +1,43 @@
 /**
- * Single source of truth for role names + route access (the SPA equivalent of a
- * Next.js middleware matcher). "guest" is NOT stored in the database: it is the
- * state of a visitor that has no Supabase session.
+ * Route-level role helpers backed by the Single Source of Truth in src/config/permissions.ts.
+ * "guest" is NOT stored in the database: it is the state of a visitor with no Supabase session.
  */
-export type AppRole =
-  | 'guest'
-  | 'super_admin'
-  | 'yayasan'
-  | 'kepsek'
-  | 'guru'
-  | 'musyrif'
-  | 'santri'
-  | 'ppdb'
-  | 'keuangan'
-  | 'humas'
-  | 'osis_pengurus';
+import {
+  type AppRole,
+  ROLE_DEFINITIONS,
+  parseCanonicalAppRole,
+} from '../config/permissions';
+
+export type { AppRole };
 
 export const ROLE_LABEL: Record<AppRole, string> = {
   guest: 'Guest',
-  super_admin: 'Super Admin',
-  yayasan: 'Yayasan',
-  kepsek: 'Kepala Sekolah',
-  guru: 'Guru',
-  musyrif: 'Musyrif',
-  santri: 'Santri',
-  ppdb: 'Panitia PPDB',
-  keuangan: 'Keuangan',
-  humas: 'Humas',
-  osis_pengurus: 'Pengurus OSIS',
-};
-
-const ALIASES: Record<string, AppRole> = {
-  guest: 'guest',
-  visitor: 'guest',
-  super_admin: 'super_admin',
-  superadmin: 'super_admin',
-  admin: 'super_admin',
-  yayasan: 'yayasan',
-  admin_yayasan: 'yayasan',
-  kepsek: 'kepsek',
-  kepala_sekolah: 'kepsek',
-  guru: 'guru',
-  guru_akademik: 'guru',
-  ustadz: 'guru',
-  musyrif: 'musyrif',
-  musyrifah: 'musyrif',
-  santri: 'santri',
-  user: 'santri',
-  student: 'santri',
-  ppdb: 'ppdb',
-  staff_ppdb: 'ppdb',
-  keuangan: 'keuangan',
-  humas: 'humas',
-  pengurus_konten: 'humas',
-  osis_pengurus: 'osis_pengurus',
-  osis: 'osis_pengurus',
-  ketua_osis: 'osis_pengurus',
+  super_admin: ROLE_DEFINITIONS.super_admin.label,
+  yayasan: ROLE_DEFINITIONS.yayasan.label,
+  kepsek: ROLE_DEFINITIONS.kepsek.label,
+  guru: ROLE_DEFINITIONS.guru.label,
+  musyrif: ROLE_DEFINITIONS.musyrif.label,
+  santri: ROLE_DEFINITIONS.santri.label,
+  ppdb: ROLE_DEFINITIONS.ppdb.label,
+  keuangan: ROLE_DEFINITIONS.keuangan.label,
+  humas: ROLE_DEFINITIONS.humas.label,
+  osis_pengurus: ROLE_DEFINITIONS.osis_pengurus.label,
 };
 
 /** Returns null when the value is empty / unknown (so callers can fall back). */
 export function parseAppRole(raw?: string | null): AppRole | null {
-  const key = (raw || '').toLowerCase().trim();
-  return ALIASES[key] ?? null;
+  return parseCanonicalAppRole(raw);
 }
 
-const ADMIN_AREA_ROLES: AppRole[] = ['super_admin', 'yayasan', 'kepsek', 'humas', 'ppdb', 'keuangan', 'osis_pengurus'];
+const ADMIN_AREA_ROLES: AppRole[] = [
+  'super_admin',
+  'yayasan',
+  'kepsek',
+  'humas',
+  'ppdb',
+  'keuangan',
+  'osis_pengurus',
+];
 
 export interface ProtectedArea {
   prefix: string;
@@ -74,7 +47,7 @@ export interface ProtectedArea {
 
 export const PROTECTED_AREAS: ProtectedArea[] = [
   { prefix: '/santri', allowed: ['santri', 'guru', 'musyrif', 'super_admin'], label: 'Portal Santri' },
-  { prefix: '/guru', allowed: ['guru', 'musyrif', 'kepsek', 'super_admin'], label: 'Portal Guru' },
+  { prefix: '/guru', allowed: ['guru', 'musyrif', 'kepsek', 'super_admin'], label: 'Portal Guru & Musyrif' },
   { prefix: '/admin', allowed: ADMIN_AREA_ROLES, label: 'Panel Admin' },
 ];
 
@@ -90,25 +63,10 @@ export function canAccessPath(role: AppRole, pathname: string): boolean {
   return area.allowed.includes(role);
 }
 
-/** Default landing page after login. */
+/** Default landing page after login — synchronized with ROLE_DEFINITIONS. */
 export function homeForRole(role: AppRole): string {
-  switch (role) {
-    case 'santri':
-      return '/santri';
-    case 'guru':
-    case 'musyrif':
-      return '/guru';
-    case 'super_admin':
-    case 'yayasan':
-    case 'kepsek':
-    case 'humas':
-    case 'ppdb':
-    case 'keuangan':
-    case 'osis_pengurus':
-      return '/admin';
-    default:
-      return '/';
-  }
+  if (role === 'guest') return '/';
+  return ROLE_DEFINITIONS[role]?.defaultRoute ?? '/';
 }
 
 /** Only same-origin relative paths are accepted (prevents open-redirect). */
@@ -131,4 +89,3 @@ export function buildLoginUrl(opts: { as?: string; redirect?: string; from?: str
   const qs = q.toString();
   return `/login${qs ? `?${qs}` : ''}#${LOGIN_SECTION_ID}`;
 }
-

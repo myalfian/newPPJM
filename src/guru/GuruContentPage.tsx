@@ -27,7 +27,7 @@ export const GuruContentPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const initialTab = searchParams.get('tab');
 
-  const { beritaList, saveBeritaContent, uploadGuruFile, showToast } = useGuru();
+  const { beritaList, saveBeritaContent, uploadGuruFile, canPublishBerita, showToast } = useGuru();
 
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [title, setTitle] = useState('');
@@ -296,26 +296,47 @@ export const GuruContentPage: React.FC = () => {
           </div>
 
           {/* Action Buttons */}
-          <div className="flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-stone-100">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => handleSubmit(false)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-stone-200 bg-[#FAF8F5] hover:bg-stone-100 text-stone-700 text-xs font-bold transition disabled:opacity-50"
-            >
-              <Save className="w-4 h-4" />
-              Simpan sebagai Draft
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-stone-100">
+            {!canPublishBerita ? (
+              <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5 font-medium">
+                Peran Anda menyimpan artikel sebagai Draft. Publikasi langsung ke web dilakukan oleh Humas atau Kepala Sekolah.
+              </p>
+            ) : (
+              <span />
+            )}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleSubmit(false)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-stone-200 bg-[#FAF8F5] hover:bg-stone-100 text-stone-700 text-xs font-bold transition disabled:opacity-50 cursor-pointer"
+              >
+                <Save className="w-4 h-4" />
+                Simpan sebagai Draft
+              </button>
 
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => handleSubmit(true)}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#115E59] hover:bg-[#0F766E] text-white text-xs font-bold shadow-xs transition disabled:opacity-50"
-            >
-              <Globe className="w-4 h-4" />
-              {saving ? 'Mempublikasikan...' : 'Publish ke Website Publik'}
-            </button>
+              {canPublishBerita ? (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleSubmit(true)}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] text-white text-xs font-bold shadow-xs transition disabled:opacity-50 cursor-pointer"
+                >
+                  <Globe className="w-4 h-4" />
+                  {saving ? 'Mempublikasikan...' : 'Publish ke Website Publik'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  title="Publikasi langsung ke website publik memerlukan izin Humas / Kepala Sekolah"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-200 text-slate-500 text-xs font-bold cursor-not-allowed"
+                >
+                  <Globe className="w-4 h-4" />
+                  Publish (Khusus Humas/Kepsek)
+                </button>
+              )}
+            </div>
           </div>
         </div>
 

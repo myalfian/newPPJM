@@ -3,6 +3,12 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { convertImageToWebP } from '../lib/webpConverter';
 import { invalidateCache } from '../lib/queryCache';
 import {
+  formatBackendError,
+  hasStaticPermission,
+  normalizeRoleCanonical,
+  validateUploadFile,
+} from '../config/permissions';
+import {
   SantriProfile,
   TugasItem,
   TugasSubmission,
@@ -26,6 +32,8 @@ export interface GuruProfile {
   phone: string | null;
   pendidikan: string | null;
   mapel_diampu: string[];
+  kelas_ampu: string[];
+  asrama_kamar?: string | null;
   jadwal_mengajar: JadwalMengajarItem[];
   foto_url: string | null;
   bio: any;
@@ -64,6 +72,11 @@ interface GuruContextValue {
   userId: string | null;
   isAuthenticatedGuru: boolean;
   loading: boolean;
+  loadError: string | null;
+  canDeleteTugas: boolean;
+  canPublishBerita: boolean;
+  canApproveAllClasses: boolean;
+  allowedClasses: string[];
   guruProfile: GuruProfile;
   tugasList: GuruTugasItem[];
   submissionsList: TugasSubmission[];
@@ -163,6 +176,8 @@ const DEFAULT_GURU_PROFILE: GuruProfile = {
   phone: '0821-3160-6535',
   pendidikan: 'S1 Teknik & Magister Pendidikan Islam',
   mapel_diampu: ['IPA & Robotika STEM', "Tahfidzul Qur'an", 'Matematika Olimpiade', 'Fiqih Madrasah Diniyah'],
+  kelas_ampu: [],
+  asrama_kamar: null,
   jadwal_mengajar: [
     { hari: 'Senin', jam: '07:30 - 09:30', kelas: 'Kelas 8 A', mapel: 'IPA & Robotika STEM' },
     { hari: 'Selasa', jam: '05:00 - 06:15', kelas: 'Semua Kelas', mapel: "Halaqah Tahfidzul Qur'an" },
@@ -272,23 +287,15 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [userId, setUserId] = useState<string | null>(null);
   const [isAuthenticatedGuru, setIsAuthenticatedGuru] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [guruProfile, setGuruProfile] = useState<GuruProfile>(DEFAULT_GURU_PROFILE);
   const [tugasList, setTugasList] = useState<GuruTugasItem[]>([]);
   const [submissionsList, setSubmissionsList] = useState<TugasSubmission[]>([]);
-  const [santriList, setSantriList] = useState<SantriProfile[]>(SUPPLEMENTAL_SANTRI_ROSTER);
+  const [santriList, setSantriList] = useState<SantriProfile[]>([]);
   const [performanceList, setPerformanceList] = useState<PerformanceItem[]>([]);
   const [hafalanList, setHafalanList] = useState<HafalanSetoranItem[]>([]);
   const [beritaList, setBeritaList] = useState<BeritaItem[]>([]);
-  const [notifications, setNotifications] = useState<RealtimeNotificationItem[]>([
-    {
-      id: 'init-notif-1',
-      title: 'Pengumpulan Tugas Baru',
-      detail: 'Ahmad Zaki Al-Maknuuni mengumpulkan tugas Setoran & Murojaah Tahfidz Juz 29.',
-      timestamp: new Date(Date.now() - 3600000).toISOString(),
-      read: false,
-      link: '/guru/tugas/a1111111-1111-4111-8111-111111111101/submissions',
-    },
-  ]);
+  const [notifications, setNotifications] = useState<RealtimeNotificationItem[]>([]);
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
 
   const showToast = useCallback(
@@ -315,67 +322,104 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLoading(false);
       return;
     }
+    setLoadError(null);
 
-    const [profRes, allProfilesRes, tugasRes, subRes, perfRes, hafRes, beritaRes] =
-      await Promise.all([
-        (supabase as any).from('profiles').select('*').eq('id', uid).maybeSingle(),
-        (supabase as any).from('profiles').select('*').eq('role', 'santri').neq('status_aktif', false).order('full_name', { ascending: true }),
-        (supabase as any).from('tugas').select('*').order('created_at', { ascending: false }),
-        (supabase as any).from('tugas_submission').select('*').order('updated_at', { ascending: false }),
-        (supabase as any).from('performance').select('*').order('created_at', { ascending: false }),
-        (supabase as any).from('hafalan_setoran').select('*').order('tanggal', { ascending: false }),
-        (supabase as any).from('berita').select('*').order('created_at', { ascending: false }).limit(20),
-      ]);
+    const profRes = await (supabase as any)
+      .from('profiles')
+      .select('id, full_name, email, nip, phone, pendidikan, mapel_diampu, mapel_ampu, kelas_ampu, asrama_kamar, jadwal_mengajar, foto_url, bio, role')
+      .eq('id', uid)
+      .maybeSingle();
 
-    if (profRes.data) {
-      const d = profRes.data;
+    if (profRes.error) {
+      setLoadError(formatBackendError(profRes.error, 'Gagal memuat profil pengajar.').message);
+      setLoading(false);
+      return;
+    }
+
+    const d = profRes.data;
+    const canonicalRole = normalizeRoleCanonical(d?.role);
+    const kelasAmpu: string[] = Array.isArray(d?.kelas_ampu) ? d.kelas_ampu.filter(Boolean) : [];
+    const asramaKamar: string | null = d?.asrama_kamar ?? null;
+    const isLeadership = canonicalRole === 'super_admin' || canonicalRole === 'kepsek';
+
+    if (d) {
       setGuruProfile({
         id: d.id,
-        full_name: d.full_name || DEFAULT_GURU_PROFILE.full_name,
-        email: d.email || DEFAULT_GURU_PROFILE.email,
-        nip: d.nip || DEFAULT_GURU_PROFILE.nip,
-        phone: d.phone || DEFAULT_GURU_PROFILE.phone,
-        pendidikan: d.pendidikan || DEFAULT_GURU_PROFILE.pendidikan,
+        full_name: d.full_name || 'Pengajar PPJM',
+        email: d.email || null,
+        nip: d.nip || null,
+        phone: d.phone || null,
+        pendidikan: d.pendidikan || null,
         mapel_diampu:
           Array.isArray(d.mapel_diampu) && d.mapel_diampu.length > 0
             ? d.mapel_diampu
-            : DEFAULT_GURU_PROFILE.mapel_diampu,
-        jadwal_mengajar:
-          Array.isArray(d.jadwal_mengajar) && d.jadwal_mengajar.length > 0
-            ? d.jadwal_mengajar
-            : DEFAULT_GURU_PROFILE.jadwal_mengajar,
-        foto_url: d.foto_url || DEFAULT_GURU_PROFILE.foto_url,
-        bio: d.bio || DEFAULT_GURU_PROFILE.bio,
-        role: d.role || 'guru',
+            : Array.isArray(d.mapel_ampu) && d.mapel_ampu.length > 0
+              ? d.mapel_ampu
+              : [],
+        kelas_ampu: kelasAmpu,
+        asrama_kamar: asramaKamar,
+        jadwal_mengajar: Array.isArray(d.jadwal_mengajar) ? d.jadwal_mengajar : [],
+        foto_url: d.foto_url || null,
+        bio: d.bio || null,
+        role: canonicalRole,
       });
     }
 
-    if (allProfilesRes.data) {
-      const dbSantri = (allProfilesRes.data as SantriProfile[]).filter(
-        (s: any) => s.status_aktif !== false
-      );
-      if (dbSantri.length > 0) {
-        setSantriList(dbSantri);
-      } else {
-        setSantriList(SUPPLEMENTAL_SANTRI_ROSTER);
-      }
+    let santriQuery = (supabase as any)
+      .from('profiles')
+      .select('id, full_name, email, nis, nisn, kelas, angkatan, kamar_asrama, asrama_kamar, hafalan_juz, foto_url, role, status_aktif')
+      .eq('role', 'santri')
+      .neq('status_aktif', false)
+      .order('full_name', { ascending: true });
+
+    let tugasQuery = (supabase as any).from('tugas').select('*').order('created_at', { ascending: false });
+    if (!isLeadership) {
+      tugasQuery = tugasQuery.eq('guru_id', uid);
     }
 
-    if (tugasRes.data) {
-      setTugasList(tugasRes.data as GuruTugasItem[]);
+    const [allProfilesRes, tugasRes, subRes, perfRes, hafRes, beritaRes] = await Promise.all([
+      santriQuery,
+      tugasQuery,
+      (supabase as any).from('tugas_submission').select('*').order('updated_at', { ascending: false }),
+      (supabase as any).from('performance').select('*').order('created_at', { ascending: false }),
+      (supabase as any).from('hafalan_setoran').select('*').order('tanggal', { ascending: false }),
+      (supabase as any)
+        .from('berita')
+        .select('id, title, slug, category, excerpt, content, image_url, is_published, published_at, created_at')
+        .order('created_at', { ascending: false })
+        .limit(25),
+    ]);
+
+    if (allProfilesRes.error || tugasRes.error) {
+      const errObj = allProfilesRes.error || tugasRes.error;
+      setLoadError(formatBackendError(errObj, 'Sebagian data akademik gagal dimuat.').message);
     }
-    if (subRes.data) {
-      setSubmissionsList(subRes.data as TugasSubmission[]);
+
+    if (allProfilesRes.data) {
+      const rawSantri = (allProfilesRes.data as SantriProfile[]).filter(
+        (s: any) => s.status_aktif !== false
+      );
+      const hasAllClasses = isLeadership || kelasAmpu.includes('Semua Kelas');
+      const scopedSantri = hasAllClasses
+        ? rawSantri
+        : rawSantri.filter((s: any) => {
+            const matchKelas = Boolean(s.kelas && kelasAmpu.includes(s.kelas));
+            const matchAsrama =
+              canonicalRole === 'musyrif' &&
+              Boolean(asramaKamar && (s.asrama_kamar || s.kamar_asrama)) &&
+              String(s.asrama_kamar || s.kamar_asrama).trim().toLowerCase() === asramaKamar!.trim().toLowerCase();
+            return matchKelas || matchAsrama;
+          });
+      setSantriList(scopedSantri);
+    } else {
+      setSantriList([]);
     }
-    if (perfRes.data) {
-      setPerformanceList(perfRes.data as PerformanceItem[]);
-    }
-    if (hafRes.data) {
-      setHafalanList(hafRes.data as HafalanSetoranItem[]);
-    }
-    if (beritaRes.data) {
-      setBeritaList(beritaRes.data as BeritaItem[]);
-    }
+
+    setTugasList((tugasRes.data as GuruTugasItem[]) || []);
+    setSubmissionsList((subRes.data as TugasSubmission[]) || []);
+    setPerformanceList((perfRes.data as PerformanceItem[]) || []);
+    setHafalanList((hafRes.data as HafalanSetoranItem[]) || []);
+    setBeritaList((beritaRes.data as BeritaItem[]) || []);
   }, []);
 
   const initAndAutoLoginGuru = useCallback(async () => {
@@ -406,6 +450,21 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     initAndAutoLoginGuru();
+    if (!isSupabaseConfigured()) return;
+    const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' || !session?.user) {
+        setUserId(null);
+        setIsAuthenticatedGuru(false);
+        setSantriList([]);
+        setTugasList([]);
+        setSubmissionsList([]);
+        setPerformanceList([]);
+        setHafalanList([]);
+        setBeritaList([]);
+        setNotifications([]);
+      }
+    });
+    return () => authSub.subscription.unsubscribe();
   }, [initAndAutoLoginGuru]);
 
   // ─── SUPABASE REALTIME NOTIFICATION FOR NEW SUBMISSIONS & SETORAN ───
@@ -499,10 +558,20 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const logoutGuru = useCallback(async () => {
-    localStorage.setItem('ppjm_guru_logged_out', 'true');
+    try {
+      localStorage.removeItem('ppjm_guru_logged_out');
+      sessionStorage.clear();
+    } catch { /* ignore */ }
     await supabase.auth.signOut();
     setUserId(null);
     setIsAuthenticatedGuru(false);
+    setSantriList([]);
+    setTugasList([]);
+    setSubmissionsList([]);
+    setPerformanceList([]);
+    setHafalanList([]);
+    setBeritaList([]);
+    setNotifications([]);
     showToast('Sesi Berakhir', 'Anda telah keluar dari Portal Guru & Musyrif.', 'info');
   }, [showToast]);
 
@@ -529,27 +598,23 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const { error } = await (supabase as any)
         .from('profiles')
-        .upsert(
-          {
-            id: userId,
-            full_name: updated.full_name,
-            email: updated.email,
-            nip: updated.nip,
-            phone: updated.phone,
-            pendidikan: updated.pendidikan,
-            mapel_diampu: updated.mapel_diampu,
-            jadwal_mengajar: updated.jadwal_mengajar,
-            foto_url: updated.foto_url,
-            bio: updated.bio,
-            role: updated.role || 'guru',
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'id' }
-        );
+        .update({
+          full_name: updated.full_name,
+          nip: updated.nip,
+          phone: updated.phone,
+          pendidikan: updated.pendidikan,
+          mapel_diampu: updated.mapel_diampu,
+          jadwal_mengajar: updated.jadwal_mengajar,
+          foto_url: updated.foto_url,
+          bio: updated.bio,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', userId);
 
       if (error) {
-        showToast('Gagal Menyimpan Profil Guru', error.message, 'error');
-        return { ok: false, error: error.message };
+        const msg = formatBackendError(error, 'Gagal menyimpan profil pengajar.').message;
+        showToast('Gagal Menyimpan Profil Guru', msg, 'error');
+        return { ok: false, error: msg };
       }
 
       showToast('Alhamdulillah, Profil Diperbarui!', 'Data profil & jadwal mengajar telah disimpan di database.');
@@ -608,8 +673,9 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .single();
 
       if (error) {
-        showToast('Gagal Membuat Tugas', error.message, 'error');
-        return { ok: false, error: error.message };
+        const msg = formatBackendError(error, 'Gagal membuat tugas baru.').message;
+        showToast('Gagal Membuat Tugas', msg, 'error');
+        return { ok: false, error: msg };
       }
 
       const created = data as GuruTugasItem;
@@ -665,8 +731,10 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const { data, error } = await query.select().single();
 
       if (error) {
-        showToast('Gagal Memperbarui Tugas', error.message, 'error');
-        return { ok: false, error: error.message };
+        const msg = formatBackendError(error, 'Gagal memperbarui tugas.').message;
+        showToast('Gagal Memperbarui Tugas', msg, 'error');
+        if (userId) void loadAllGuruData(userId);
+        return { ok: false, error: msg };
       }
 
       if (data) {
@@ -678,26 +746,43 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [userId, guruProfile.role, showToast]
   );
 
+  const canonicalRole = normalizeRoleCanonical(guruProfile.role);
+  const canDeleteTugas = hasStaticPermission(canonicalRole, 'guru_tugas', 'delete');
+  const canPublishBerita = hasStaticPermission(canonicalRole, 'berita', 'publish');
+  const canApproveAllClasses = canonicalRole === 'super_admin' || canonicalRole === 'kepsek';
+  const allowedClasses =
+    canApproveAllClasses || guruProfile.kelas_ampu.includes('Semua Kelas')
+      ? ['Semua']
+      : guruProfile.kelas_ampu;
+
   const deleteTugas = useCallback(
     async (id: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!canDeleteTugas) {
+        const msg = 'Peran Anda tidak memiliki izin menghapus tugas. Hubungi Kepala Sekolah.';
+        showToast('Akses Ditolak', msg, 'error');
+        return { ok: false, error: msg };
+      }
+      const prevSnapshot = tugasList;
       setTugasList((prev) => prev.filter((t) => t.id !== id));
       if (!isSupabaseConfigured() || !userId) {
         showToast('Tugas Dihapus', 'Tugas telah dihapus dari daftar.', 'info');
         return { ok: true };
       }
       let query = (supabase as any).from('tugas').delete().eq('id', id);
-      if (guruProfile.role === 'guru') {
+      if (canonicalRole === 'guru') {
         query = query.eq('guru_id', userId);
       }
       const { error } = await query;
       if (error) {
-        showToast('Gagal Menghapus Tugas', error.message, 'error');
-        return { ok: false, error: error.message };
+        setTugasList(prevSnapshot);
+        const msg = formatBackendError(error, 'Gagal menghapus tugas.').message;
+        showToast('Gagal Menghapus Tugas', msg, 'error');
+        return { ok: false, error: msg };
       }
       showToast('Tugas Dihapus', 'Data tugas berhasil dihapus.', 'info');
       return { ok: true };
     },
-    [userId, guruProfile.role, showToast]
+    [userId, canonicalRole, canDeleteTugas, tugasList, showToast]
   );
 
   const gradeSubmission = useCallback(
@@ -736,8 +821,9 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .single();
 
       if (error) {
-        showToast('Gagal Menyimpan Nilai', error.message, 'error');
-        return { ok: false, error: error.message };
+        const msg = formatBackendError(error, 'Gagal menyimpan penilaian tugas.').message;
+        showToast('Gagal Menyimpan Nilai', msg, 'error');
+        return { ok: false, error: msg };
       }
 
       if (data) {
@@ -762,34 +848,26 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
       semester?: string;
       catatan_musyrif?: string;
     }): Promise<{ ok: boolean; error?: string }> => {
-      // Ensure target santri exists in profiles table if it's a supplemental roster ID
-      const rosterStudent = santriList.find((s) => s.id === payload.santri_id);
-      const dbSantriId =
-        rosterStudent && payload.santri_id.startsWith('e5555555')
-          ? 'd4444444-4444-4444-a444-444444444444'
-          : payload.santri_id;
+      const numericNilai = Number(payload.nilai);
+      if (Number.isNaN(numericNilai) || numericNilai < 0 || numericNilai > 100) {
+        const msg = 'Nilai harus berada pada rentang 0 sampai 100.';
+        showToast('Input Tidak Valid', msg, 'error');
+        return { ok: false, error: msg };
+      }
 
       const row = {
-        santri_id: dbSantriId,
+        santri_id: payload.santri_id,
         mapel: payload.mapel,
         jenis: payload.jenis,
-        nilai: Number(payload.nilai),
+        nilai: numericNilai,
         predikat: payload.predikat,
         semester: payload.semester || 'Ganjil 2026/2027',
         catatan_musyrif: payload.catatan_musyrif || '',
-        created_by: userId || DEFAULT_GURU_ID,
+        created_by: userId,
       };
 
       if (!isSupabaseConfigured() || !userId) {
-        const mockPerf: PerformanceItem = {
-          id: `perf-${Date.now()}`,
-          created_at: new Date().toISOString(),
-          ...row,
-          santri_id: payload.santri_id,
-        };
-        setPerformanceList((prev) => [mockPerf, ...prev]);
-        showToast('Nilai Berhasil Ditambahkan!', `${payload.mapel}: ${payload.nilai} (${payload.predikat})`);
-        return { ok: true };
+        return { ok: false, error: 'Sesi pengajar belum terautentikasi.' };
       }
 
       const { data, error } = await (supabase as any)
@@ -799,8 +877,9 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .single();
 
       if (error) {
-        showToast('Gagal Menyimpan Nilai', error.message, 'error');
-        return { ok: false, error: error.message };
+        const msg = formatBackendError(error, 'Gagal menyimpan nilai santri.').message;
+        showToast('Gagal Menyimpan Nilai', msg, 'error');
+        return { ok: false, error: msg };
       }
 
       if (data) {
@@ -866,8 +945,9 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .select();
 
       if (error) {
-        showToast('Gagal Impor CSV', error.message, 'error');
-        return { ok: false, count: 0, error: error.message };
+        const msg = formatBackendError(error, 'Gagal mengimpor data nilai CSV.').message;
+        showToast('Gagal Impor CSV', msg, 'error');
+        return { ok: false, count: 0, error: msg };
       }
 
       if (data) {
@@ -913,8 +993,9 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .single();
 
       if (error) {
-        showToast('Gagal Mencatat Setoran', error.message, 'error');
-        return { ok: false, error: error.message };
+        const msg = formatBackendError(error, 'Gagal mencatat setoran hafalan.').message;
+        showToast('Gagal Mencatat Setoran', msg, 'error');
+        return { ok: false, error: msg };
       }
 
       if (data) {
@@ -945,6 +1026,7 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const slug = payload.id ? undefined : `${slugBase}-${Date.now().toString(36).slice(-4)}`;
       const nowIso = new Date().toISOString();
 
+      const effectivePublish = canPublishBerita ? payload.is_published : false;
       const row: Record<string, any> = {
         ...(payload.id ? { id: payload.id } : {}),
         ...(slug ? { slug } : {}),
@@ -955,14 +1037,13 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
         image_url:
           payload.image_url ||
           'https://images.unsplash.com/photo-1511795409834-ef04bbd61622?auto=format&fit=crop&w=1200&q=80',
-        is_published: payload.is_published,
-        published_at: payload.is_published ? nowIso : null,
-        author_id: userId || DEFAULT_GURU_ID,
+        is_published: effectivePublish,
+        published_at: effectivePublish ? nowIso : null,
+        author_id: userId,
       };
 
       if (!isSupabaseConfigured() || !userId) {
-        showToast('Konten Disimpan!', 'Berita / materi pembelajaran berhasil disimpan.');
-        return { ok: true };
+        return { ok: false, error: 'Sesi belum terautentikasi.' };
       }
 
       const { data, error } = await (supabase as any)
@@ -972,8 +1053,9 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .single();
 
       if (error) {
-        showToast('Gagal Menerbitkan Konten', error.message, 'error');
-        return { ok: false, error: error.message };
+        const msg = formatBackendError(error, 'Gagal menyimpan artikel/materi.').message;
+        showToast('Gagal Menyimpan Konten', msg, 'error');
+        return { ok: false, error: msg };
       }
 
       if (data) {
@@ -987,12 +1069,14 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
       invalidateCache('public-news-list');
 
       showToast(
-        payload.is_published ? 'Dipublish ke Website Publik!' : 'Draft Konten Tersimpan',
-        `Artikel "${payload.title}" telah tersimpan di tabel berita.`
+        effectivePublish ? 'Dipublish ke Website Publik!' : 'Draft Konten Tersimpan',
+        effectivePublish
+          ? `Artikel "${payload.title}" telah diterbitkan ke website publik.`
+          : `Draft "${payload.title}" tersimpan (publikasi menunggu persetujuan Humas/Kepsek).`
       );
       return { ok: true };
     },
-    [userId, showToast]
+    [userId, canPublishBerita, showToast]
   );
 
   const uploadGuruFile = useCallback(
@@ -1000,16 +1084,19 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
       rawFile: File,
       bucket: 'tugas' | 'berita-images' = 'tugas'
     ): Promise<{ url: string | null; error?: string }> => {
-      // Hardening: Batas ukuran 15 MB
-      if (rawFile.size > 15 * 1024 * 1024) {
-        showToast('Upload Ditolak', 'Ukuran file melebihi batas maksimal 15 MB.', 'error');
-        return { url: null, error: 'Ukuran file melebihi batas maksimal 15 MB' };
+      const check = validateUploadFile(rawFile, {
+        kind: bucket === 'berita-images' ? 'image' : 'document',
+        maxBytes: 15 * 1024 * 1024,
+      });
+      if (!check.ok) {
+        showToast('Upload Ditolak', check.error, 'error');
+        return { url: null, error: check.error };
       }
-      // Hardening: Tolak berkas eksekusi
-      const ext = rawFile.name.split('.').pop()?.toLowerCase() || '';
-      if (['exe', 'bat', 'cmd', 'sh', 'php', 'vbs', 'js', 'py'].includes(ext)) {
-        showToast('Upload Ditolak', 'Format file eksekusi dilarang demi keamanan.', 'error');
-        return { url: null, error: 'Format file eksekusi tidak diizinkan' };
+
+      if (!userId) {
+        const msg = 'Sesi pengajar belum terautentikasi.';
+        showToast('Upload Ditolak', msg, 'error');
+        return { url: null, error: msg };
       }
 
       let file = rawFile;
@@ -1018,16 +1105,15 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const converted = await convertImageToWebP(rawFile, { maxWidth: 1600, maxHeight: 1600, quality: 0.8 });
           file = converted.file;
         } catch {
-          // keep original if conversion fails
+          // keep validated original if webp conversion fails
         }
       }
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const path = `${userId || 'guru'}/${Date.now()}-${safeName}`;
+      const path = `${userId}/${Date.now()}-${check.safeFilename}`;
 
       try {
         const { error: upErr } = await supabase.storage
           .from(bucket)
-          .upload(path, file, { upsert: true, contentType: file.type || undefined });
+          .upload(path, file, { upsert: false, contentType: file.type || undefined });
 
         if (!upErr) {
           const { data } = supabase.storage.from(bucket).getPublicUrl(path);
@@ -1036,19 +1122,23 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const { error: fallbackErr } = await supabase.storage
           .from('cms-images')
-          .upload(path, file, { upsert: true });
+          .upload(path, file, { upsert: false, contentType: file.type || undefined });
 
         if (!fallbackErr) {
           const { data } = supabase.storage.from('cms-images').getPublicUrl(path);
           return { url: data.publicUrl };
         }
 
-        return { url: URL.createObjectURL(file) };
+        const errMsg = formatBackendError(fallbackErr, 'Gagal mengunggah berkas ke penyimpanan server.').message;
+        showToast('Upload Gagal', errMsg, 'error');
+        return { url: null, error: errMsg };
       } catch (err: any) {
-        return { url: URL.createObjectURL(file), error: err?.message };
+        const errMsg = formatBackendError(err, 'Gagal mengunggah berkas.').message;
+        showToast('Upload Gagal', errMsg, 'error');
+        return { url: null, error: errMsg };
       }
     },
-    [userId]
+    [userId, showToast]
   );
 
   return (
@@ -1057,6 +1147,11 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
         userId,
         isAuthenticatedGuru,
         loading,
+        loadError,
+        canDeleteTugas,
+        canPublishBerita,
+        canApproveAllClasses,
+        allowedClasses,
         guruProfile,
         tugasList,
         submissionsList,

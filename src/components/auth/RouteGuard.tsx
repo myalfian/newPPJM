@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Outlet, useLocation, Link, useNavigate } from 'react-router-dom';
 import { Lock, LogOut } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import { supabase } from '../../lib/supabase';
 import { ROLE_LABEL, canAccessPath, matchProtectedArea } from '../../lib/roles';
 import { openAuthModal } from '../../lib/authModal';
 
@@ -40,6 +41,19 @@ export const RouteGuard: React.FC = () => {
     return () => window.clearTimeout(t);
   }, [isGuest, loading, roleLoading, location.pathname, location.search, navigate]);
 
+  // Prevent browser Back-button bfcache resurrection of protected pages after logout
+  useEffect(() => {
+    const handlePageShow = async (ev: PageTransitionEvent) => {
+      if (!ev.persisted) return;
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) {
+        navigate('/', { replace: true });
+      }
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, [navigate]);
+
   if (loading || roleLoading) {
     return (
       <div className="grid min-h-[60vh] place-items-center" role="status" aria-live="polite">
@@ -69,7 +83,7 @@ export const RouteGuard: React.FC = () => {
             Akun Anda ({ROLE_LABEL[role]}) tidak memiliki izin untuk membuka {area?.label ?? 'halaman ini'}.
           </p>
           <div className="mt-5 flex flex-col gap-2">
-            <Link to={homePath} className="rounded-xl bg-[#0d4a28] px-4 py-2.5 text-sm font-bold text-white">
+            <Link to={homePath} className="rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] px-4 py-2.5 text-sm font-bold text-white transition-colors">
               Ke dashboard saya
             </Link>
             <button

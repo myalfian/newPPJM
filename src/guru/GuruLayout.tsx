@@ -24,6 +24,8 @@ import {
 } from 'lucide-react';
 import { GuruProvider, useGuru } from './GuruContext';
 import { UserMenu } from '../components/common/UserMenu';
+import { getRoleMeta } from '../admin/permissions';
+import { RefreshCw, Shield } from 'lucide-react';
 
 const GuruShell: React.FC = () => {
   const {
@@ -36,9 +38,14 @@ const GuruShell: React.FC = () => {
     markAllNotificationsRead,
     isAuthenticatedGuru,
     loading,
+    loadError,
+    refreshAll,
+    canApproveAllClasses,
     loginAsGuru,
     logoutGuru,
   } = useGuru();
+
+  const roleMeta = getRoleMeta(guruProfile.role);
 
   const location = useLocation();
   const navigate = useNavigate();
@@ -169,22 +176,22 @@ const GuruShell: React.FC = () => {
       {/* ─── SIDEBAR GURU (Schudio Grouped 280px) ─── */}
       <aside className="hidden lg:flex lg:w-[280px] lg:flex-col lg:fixed lg:inset-y-0 bg-white border-r border-slate-200/80 z-30 select-none">
         {/* Brand Header */}
-        <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-          <Link to="/guru" className="flex items-center gap-3 group">
-            <div className="w-10 h-10 rounded-2xl bg-[#115E59] text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+        <div className="p-5 border-b border-slate-100 flex items-center justify-between gap-2">
+          <Link to="/guru" className="flex items-center gap-3 group min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-[#1E3A5F] text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform shrink-0">
               <GraduationCap className="w-5 h-5 text-amber-300" />
             </div>
-            <div>
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#115E59]">
+            <div className="min-w-0">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#1E3A5F] truncate">
                 SMP Plus JM
               </div>
-              <div className="text-sm font-black text-slate-900 tracking-tight">
-                Portal Guru &amp; Musyrif
+              <div className="text-sm font-black text-slate-900 tracking-tight truncate">
+                {roleMeta.label}
               </div>
             </div>
           </Link>
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-[#115E59] border border-emerald-200">
-            Asatidz
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border shrink-0 ${roleMeta.badgeClass}`}>
+            {roleMeta.shortLabel}
           </span>
         </div>
 
@@ -227,8 +234,8 @@ const GuruShell: React.FC = () => {
 
                         return `flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-sm font-semibold transition-all ${
                           active
-                            ? 'bg-[#115E59] text-white shadow-sm'
-                            : 'text-slate-600 hover:bg-emerald-50/70 hover:text-[#115E59]'
+                            ? 'bg-[#1E3A5F] text-white shadow-sm'
+                            : 'text-slate-600 hover:bg-[#1E3A5F]/8 hover:text-[#1E3A5F]'
                         }`;
                       }}
                     >
@@ -275,11 +282,20 @@ const GuruShell: React.FC = () => {
 
           <div className="grid grid-cols-2 gap-1.5">
             <Link
-              to="/"
+              to={canApproveAllClasses ? '/admin' : '/'}
               className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors"
             >
-              <Home className="w-3.5 h-3.5 text-[#115E59]" />
-              <span>Web Publik</span>
+              {canApproveAllClasses ? (
+                <>
+                  <Shield className="w-3.5 h-3.5 text-[#1E3A5F]" />
+                  <span>Panel Admin</span>
+                </>
+              ) : (
+                <>
+                  <Home className="w-3.5 h-3.5 text-[#1E3A5F]" />
+                  <span>Web Publik</span>
+                </>
+              )}
             </Link>
             <button
               type="button"
@@ -298,21 +314,24 @@ const GuruShell: React.FC = () => {
         {/* TOPBAR */}
         <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 py-3">
           <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
-            {/* Left: Breadcrumb */}
+            {/* Left: Breadcrumb + Role Badge + User Name */}
             <div className="flex items-center gap-3 min-w-0">
               <Link
                 to="/"
-                className="lg:hidden w-9 h-9 rounded-xl bg-[#115E59] text-white flex items-center justify-center shrink-0"
+                className="lg:hidden w-9 h-9 rounded-xl bg-[#1E3A5F] text-white flex items-center justify-center shrink-0"
               >
                 <Sparkles className="w-4 h-4 text-amber-300" />
               </Link>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400">
-                  <span>Portal Guru &amp; Musyrif</span>
+                  <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${roleMeta.badgeClass}`}>
+                    <span className={`h-1.5 w-1.5 rounded-full ${roleMeta.dotClass}`} />
+                    {roleMeta.label}
+                  </span>
                   <span>/</span>
-                  <span className="text-[#115E59] font-bold truncate">{currentBreadcrumb}</span>
+                  <span className="text-[#1E3A5F] font-bold truncate">{currentBreadcrumb}</span>
                 </div>
-                <h1 className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
+                <h1 className="text-sm sm:text-base font-extrabold text-slate-900 truncate mt-0.5">
                   {guruProfile.full_name}
                 </h1>
               </div>
@@ -386,7 +405,7 @@ const GuruShell: React.FC = () => {
 
               <Link
                 to="/guru/tugas/create"
-                className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#115E59] hover:bg-emerald-900 text-white text-xs font-bold shadow-2xs transition-colors"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] text-white text-xs font-bold shadow-2xs transition-colors"
               >
                 <PlusCircle className="w-3.5 h-3.5 text-amber-300" />
                 <span>Posting Tugas</span>
@@ -395,6 +414,21 @@ const GuruShell: React.FC = () => {
               <UserMenu variant="compact" />
             </div>
           </div>
+          {loadError && (
+            <div className="max-w-6xl mx-auto mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-700 font-medium">
+              <span className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{loadError}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => void refreshAll()}
+                className="inline-flex items-center gap-1 rounded-lg bg-white border border-rose-200 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 shrink-0 cursor-pointer"
+              >
+                <RefreshCw className="w-3 h-3" /> Coba Lagi
+              </button>
+            </div>
+          )}
         </header>
 
         {/* Login Card when Explicitly Logged Out */}

@@ -16,13 +16,14 @@ import { useGuru } from './GuruContext';
 import { extractPlainText } from '../santri/SantriTipTap';
 
 export const GuruTugasListPage: React.FC = () => {
-  const { tugasList, submissionsList, santriList, updateTugas, deleteTugas, loading } = useGuru();
+  const { tugasList, submissionsList, santriList, updateTugas, deleteTugas, canDeleteTugas, loading } = useGuru();
   const location = useLocation();
   const isBankMode = location.search.includes('mode=bank');
 
   const [statusFilter, setStatusFilter] = useState<'semua' | 'published' | 'draft'>('semua');
   const [tipeFilter, setTipeFilter] = useState<'semua' | 'harian' | 'pekanan' | 'project' | 'tahfidz'>('semua');
   const [searchQuery, setSearchQuery] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<{ id: string; judul: string } | null>(null);
 
   const filteredTugas = useMemo(() => {
     return tugasList.filter((t) => {
@@ -266,24 +267,70 @@ export const GuruTugasListPage: React.FC = () => {
                     </Link>
                     <Link
                       to={`/guru/tugas/${t.id}/submissions`}
-                      className="px-3.5 py-1.5 rounded-xl bg-[#115E59] hover:bg-emerald-900 text-white font-extrabold flex items-center gap-1"
+                      className="px-3.5 py-1.5 rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] text-white font-extrabold flex items-center gap-1 transition-colors"
                     >
                       <CheckSquare className="w-3.5 h-3.5 text-amber-300" />
                       <span>Submissions ({subs.length})</span>
                     </Link>
-                    <button
-                      type="button"
-                      onClick={() => deleteTugas(t.id)}
-                      className="p-1.5 rounded-xl text-rose-500 hover:bg-rose-50 cursor-pointer"
-                      title="Hapus tugas"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {canDeleteTugas ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId({ id: t.id, judul: t.judul })}
+                        className="p-1.5 rounded-xl text-rose-500 hover:bg-rose-50 cursor-pointer"
+                        title="Hapus tugas"
+                        aria-label={`Hapus tugas ${t.judul}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        className="p-1.5 rounded-xl text-slate-300 cursor-not-allowed"
+                        title="Peran Anda tidak memiliki izin menghapus tugas"
+                        aria-label="Hapus tugas terkunci"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
             );
           })}
+        </div>
+      )}
+
+      {confirmDeleteId && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4 backdrop-blur-xs" role="dialog" aria-modal="true" aria-label="Konfirmasi hapus tugas">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl border border-slate-200 space-y-4">
+            <div className="space-y-1">
+              <h3 className="text-base font-extrabold text-slate-900">Hapus Tugas Ini?</h3>
+              <p className="text-xs text-slate-600">
+                Tugas <strong>{confirmDeleteId.judul}</strong> akan dihapus permanen beserta daftar targetnya.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteId(null)}
+                className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = confirmDeleteId.id;
+                  setConfirmDeleteId(null);
+                  void deleteTugas(target);
+                }}
+                className="rounded-xl bg-red-600 hover:bg-red-700 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
+              >
+                Ya, Hapus Tugas
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

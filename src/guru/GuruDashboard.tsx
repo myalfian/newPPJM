@@ -87,7 +87,7 @@ export const GuruDashboard: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* ─── HERO BANNER GURU & MUSYRIF ─── */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#115E59] via-emerald-800 to-teal-900 text-white p-5 sm:p-6 shadow-sm border border-emerald-700/50">
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#1E3A5F] via-[#1B3557] to-[#152943] text-white p-5 sm:p-6 shadow-sm border border-[#1E3A5F]/30">
         <div className="absolute -right-10 -top-10 w-56 h-56 rounded-full bg-amber-400/10 blur-2xl pointer-events-none" />
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5">

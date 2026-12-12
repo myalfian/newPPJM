@@ -55,12 +55,6 @@ function escapeHtml(raw?: string | number | null): string {
 
 export const GuruPerformancePage: React.FC = () => {
   const masterKelas = useMasterKelas();
-  const KELAS_OPTIONS = useMemo(() => ['Semua', ...masterKelas], [masterKelas]);
-  const { kelas } = useParams<{ kelas: string }>();
-  const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const activeView = searchParams.get('view') || 'performance'; // 'performance' | 'santri' | 'hafalan'
-
   const {
     guruProfile,
     santriList,
@@ -69,10 +63,30 @@ export const GuruPerformancePage: React.FC = () => {
     addPerformanceRecord,
     bulkInsertPerformance,
     addSetoranByMusyrif,
+    canApproveAllClasses,
+    allowedClasses,
     showToast,
   } = useGuru();
 
+  const KELAS_OPTIONS = useMemo(() => {
+    if (canApproveAllClasses || allowedClasses.includes('Semua')) {
+      return ['Semua', ...masterKelas];
+    }
+    const scoped = masterKelas.filter((k) => allowedClasses.includes(k));
+    return scoped.length > 0 ? ['Semua', ...scoped] : ['Semua'];
+  }, [masterKelas, canApproveAllClasses, allowedClasses]);
+
+  const { kelas } = useParams<{ kelas: string }>();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeView = searchParams.get('view') || 'performance'; // 'performance' | 'santri' | 'hafalan'
+
   const decodedKelas = decodeURIComponent(kelas || DEFAULT_ACTIVE_KELAS);
+  const isRequestedClassOutsideScope =
+    !canApproveAllClasses &&
+    !allowedClasses.includes('Semua') &&
+    decodedKelas !== 'Semua' &&
+    !allowedClasses.some((k) => k.toLowerCase() === decodedKelas.toLowerCase());
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSantri, setSelectedSantri] = useState<SantriProfile | null>(null);
   const [activeModalTab, setActiveModalTab] = useState<'overview' | 'input-nilai' | 'input-hafalan'>('overview');
@@ -99,8 +113,9 @@ export const GuruPerformancePage: React.FC = () => {
   );
   const [uploadingCsv, setUploadingCsv] = useState(false);
 
-  // Filter santri by selected class & search query
+  // Filter santri by selected class & search query (strictly enforces kelas_ampu scope!)
   const filteredSantri = useMemo(() => {
+    if (isRequestedClassOutsideScope) return [];
     return santriList.filter((s) => {
       const matchKelas =
         decodedKelas === 'Semua' ||
@@ -367,9 +382,9 @@ export const GuruPerformancePage: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowCsvModal(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-stone-200 bg-[#FAF8F5] hover:bg-stone-100 text-stone-800 text-xs font-bold transition"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-stone-200 bg-[#FAF8F5] hover:bg-stone-100 text-stone-800 text-xs font-bold transition cursor-pointer"
           >
-            <Upload className="w-4 h-4 text-[#115E59]" />
+            <Upload className="w-4 h-4 text-[#1E3A5F]" />
             Bulk Input Nilai (CSV)
           </button>
           {santriRows[0] && (
@@ -379,7 +394,7 @@ export const GuruPerformancePage: React.FC = () => {
                 setSelectedSantri(santriRows[0].santri);
                 setActiveModalTab('input-nilai');
               }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#115E59] hover:bg-[#0F766E] text-white text-xs font-bold shadow-xs transition"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] text-white text-xs font-bold shadow-xs transition cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               Input Nilai Santri
@@ -387,6 +402,24 @@ export const GuruPerformancePage: React.FC = () => {
           )}
         </div>
       </div>
+
+      {isRequestedClassOutsideScope && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <p className="text-sm font-extrabold text-rose-800">Akses Kelas Di Luar Wewenang (403)</p>
+            <p className="text-xs text-rose-700">
+              Kelas <strong>{decodedKelas}</strong> tidak termasuk dalam daftar kelas ampu Anda ({allowedClasses.join(', ') || 'belum ditetapkan'}).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/guru/performance/Semua')}
+            className="rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] px-4 py-2 text-xs font-bold text-white shrink-0 cursor-pointer"
+          >
+            Kembali ke Kelas Saya
+          </button>
+        </div>
+      )}
 
       {/* Class Selector & View Mode Tabs */}
       <div className="bg-white rounded-2xl border border-stone-200/80 p-4 sm:p-5 shadow-xs space-y-4">

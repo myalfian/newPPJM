@@ -52,20 +52,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   };
 
-  const [role, setRole] = useState<UserRole>(() => {
-    if (typeof window !== 'undefined' && localStorage.getItem('ppjm_admin_logged_in') === 'true') {
-      return normalizeRole(localStorage.getItem('ppjm_admin_role')) || 'super_admin';
-    }
-    return 'visitor';
-  });
-
-  const [profile, setProfile] = useState<AdminProfile | null>(() => {
-    if (typeof window !== 'undefined' && localStorage.getItem('ppjm_admin_logged_in') === 'true') {
-      const savedRole = normalizeRole(localStorage.getItem('ppjm_admin_role')) || 'super_admin';
-      return getSeedProfile(savedRole);
-    }
-    return getSeedProfile('visitor');
-  });
+  const [role, setRole] = useState<UserRole>('visitor');
+  const [profile, setProfile] = useState<AdminProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
   // Fetch admin profile from Supabase when authenticated
@@ -103,7 +91,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
         setProfile(userProfile);
         setRole(resolvedRole);
-        localStorage.setItem('ppjm_admin_role', resolvedRole);
       }
     } catch (err) {
       console.error('Error fetching admin profile:', err);
@@ -142,19 +129,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setUser(initialSession?.user ?? null);
 
           if (initialSession?.user) {
-            localStorage.setItem('ppjm_admin_logged_in', 'true');
             await fetchProfile(initialSession.user.id);
           } else {
-            // Check if mock demo session is explicitly activated
-            const isMockLoggedIn = localStorage.getItem('ppjm_admin_logged_in') === 'true';
-            if (isMockLoggedIn) {
-              const currentMockRole = normalizeRole(localStorage.getItem('ppjm_admin_role')) || 'super_admin';
-              setRole(currentMockRole);
-              setProfile(getSeedProfile(currentMockRole));
-            } else {
-              setRole('visitor');
-              setProfile(getSeedProfile('visitor'));
-            }
+            // Security hardening: never trust localStorage mock role when Supabase is configured
+            try {
+              localStorage.removeItem('ppjm_admin_logged_in');
+              localStorage.removeItem('ppjm_admin_role');
+            } catch { /* ignore */ }
+            setRole('visitor');
+            setProfile(null);
           }
           setLoading(false);
         }
@@ -179,12 +162,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(newSession?.user ?? null);
 
         if (newSession?.user) {
-          localStorage.setItem('ppjm_admin_logged_in', 'true');
           await fetchProfile(newSession.user.id);
-        } else if (event === 'SIGNED_OUT') {
-          localStorage.removeItem('ppjm_admin_logged_in');
-          localStorage.removeItem('ppjm_admin_role');
-          setProfile(getSeedProfile('visitor'));
+        } else if (event === 'SIGNED_OUT' || !newSession) {
+          try {
+            localStorage.removeItem('ppjm_admin_logged_in');
+            localStorage.removeItem('ppjm_admin_role');
+            localStorage.removeItem('ppjm_guru_logged_out');
+          } catch { /* ignore */ }
+          setProfile(null);
           setRole('visitor');
         }
       });
@@ -211,7 +196,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         if (data.user) {
-          localStorage.setItem('ppjm_admin_logged_in', 'true');
           await fetchProfile(data.user.id);
         }
 
@@ -246,12 +230,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (err) {
       console.warn('Sign out warning:', err);
     } finally {
-      localStorage.removeItem('ppjm_admin_logged_in');
-      localStorage.removeItem('ppjm_admin_role');
+      try {
+        localStorage.removeItem('ppjm_admin_logged_in');
+        localStorage.removeItem('ppjm_admin_role');
+        localStorage.removeItem('ppjm_guru_logged_out');
+        sessionStorage.clear();
+      } catch { /* ignore */ }
       setSession(null);
       setUser(null);
+      setIdentity(null);
+      setIdentityFor(null);
       setRole('visitor');
-      setProfile(getSeedProfile('visitor'));
+      setProfile(null);
     }
   };
 
@@ -294,18 +284,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Switch demo / quick role for dev testing
+  // Disabled in Supabase mode to prevent client-side role spoofing
   const switchMockRole = (newRole: UserRole) => {
+    if (isSupabaseConfigured()) return;
     setRole(newRole);
-    localStorage.setItem('ppjm_admin_role', newRole);
-    localStorage.setItem('ppjm_admin_logged_in', 'true');
     setProfile(getSeedProfile(newRole));
   };
 
   const isAuthenticated = useMemo(() => {
-    const isMock = localStorage.getItem('ppjm_admin_logged_in') === 'true';
-    return Boolean(user || (isMock && role !== 'visitor'));
-  }, [user, role]);
+    if (isSupabaseConfigured()) return Boolean(user && session);
+    return Boolean(user || role !== 'visitor');
+  }, [user, session, role]);
 
   const isSuperAdmin = useMemo(() => {
     return role === 'super_admin';

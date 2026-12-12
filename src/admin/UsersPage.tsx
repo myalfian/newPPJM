@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
+import type { AdminOutletContext } from './AdminLayout';
 import {
   Users,
   UserPlus,
@@ -107,6 +108,10 @@ function generateUsername(name: string): string {
 }
 
 export const UsersPage: React.FC = () => {
+  const admin = useOutletContext<AdminOutletContext>();
+  const isSuperAdmin = admin.profile?.role === 'super_admin';
+  const canCreateUsers = admin.can('users', 'create');
+  const canEditUsers = admin.can('users', 'edit');
   const KELAS_CHOICES = useMasterKelas();
   const [users, setUsers] = useState<DynamicProfileRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -541,17 +546,29 @@ export const UsersPage: React.FC = () => {
             to="/admin/roles"
             className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-[#FAF8F5] hover:bg-stone-100 px-3.5 py-2.5 text-xs font-bold text-stone-700 transition"
           >
-            <ShieldCheck className="h-4 w-4 text-[#115E59]" />
-            Matriks 9 Role
+            <ShieldCheck className="h-4 w-4 text-[#1E3A5F]" />
+            Matriks 10 Role
           </Link>
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#115E59] hover:bg-[#0F766E] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition"
-          >
-            <UserPlus className="h-4 w-4" />
-            + Tambah User Baru
-          </button>
+          {canCreateUsers ? (
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition cursor-pointer"
+            >
+              <UserPlus className="h-4 w-4" />
+              + Tambah User Baru
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled
+              title="Peran Anda tidak memiliki izin menambah akun pengguna"
+              className="inline-flex items-center gap-2 rounded-xl bg-slate-200 px-4 py-2.5 text-xs font-bold text-slate-500 cursor-not-allowed"
+            >
+              <UserPlus className="h-4 w-4" />
+              Tambah (Terkunci)
+            </button>
+          )}
         </div>
       </div>
 
@@ -764,24 +781,35 @@ export const UsersPage: React.FC = () => {
                             </Link>
                             <button
                               type="button"
+                              disabled={!canEditUsers || (canonical === 'super_admin' && !isSuperAdmin)}
                               onClick={() => openEditModal(u)}
-                              className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 px-2.5 py-1.5 text-xs font-bold text-stone-700 transition cursor-pointer"
-                              title="Edit Profil & Data User"
+                              className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 px-2.5 py-1.5 text-xs font-bold text-stone-700 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                              title={
+                                !canEditUsers || (canonical === 'super_admin' && !isSuperAdmin)
+                                  ? 'Hanya Super Admin yang dapat mengubah akun ini'
+                                  : 'Edit Profil & Data User'
+                              }
                             >
-                              <Edit3 className="h-3.5 w-3.5 text-blue-600" />
+                              <Edit3 className="h-3.5 w-3.5 text-[#1E3A5F]" />
                               <span>Edit</span>
                             </button>
                             <button
                               type="button"
+                              disabled={!canEditUsers || (canonical === 'super_admin' && !isSuperAdmin)}
                               onClick={() => openCredentialModal(u)}
-                              className="inline-flex items-center gap-1 rounded-xl border border-teal-200 bg-teal-50/70 hover:bg-teal-100 px-2.5 py-1.5 text-xs font-bold text-[#115E59] transition cursor-pointer"
-                              title="Kelola Kredensial & Password Akun"
+                              className="inline-flex items-center gap-1 rounded-xl border border-[#1E3A5F]/25 bg-[#1E3A5F]/8 hover:bg-[#1E3A5F]/15 px-2.5 py-1.5 text-xs font-bold text-[#1E3A5F] transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                              title={
+                                !canEditUsers || (canonical === 'super_admin' && !isSuperAdmin)
+                                  ? 'Tidak berwenang mereset kredensial akun ini'
+                                  : 'Kelola Kredensial & Password Akun'
+                              }
                             >
                               <KeyRound className="h-3.5 w-3.5" />
                               <span>Akses</span>
                             </button>
                             <button
                               type="button"
+                              disabled={!isSuperAdmin}
                               onClick={() => openOverrideModal(u)}
                               className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 px-2.5 py-1.5 text-xs font-bold text-indigo-700 transition cursor-pointer"
                               title="Pengaturan Izin Khusus (Override Permissions)"

@@ -729,6 +729,252 @@
   }
 }
 
+/* =========================================================================
+   AUTH MODAL — ABSTRACT IRREGULAR GLASSMORPHISM + MORPHING BLOBS + FALLBACK
+   ========================================================================= */
+.auth-glass-backdrop {
+  background: linear-gradient(
+    145deg,
+    rgba(6, 36, 20, 0.72) 0%,
+    rgba(10, 22, 18, 0.64) 50%,
+    rgba(6, 36, 20, 0.74) 100%
+  );
+}
+
+/* Asymmetric organic floating card (mobile: ergonomic soft sheet, tablet/desktop: bold irregular) */
+.auth-glass-shell {
+  border-radius: 26px 46px 22px 22px;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  box-shadow:
+    0 24px 60px -12px rgba(4, 24, 14, 0.36),
+    0 8px 24px -8px rgba(4, 24, 14, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+@media (min-width: 768px) {
+  .auth-glass-shell {
+    border-radius: 30px 76px 30px 56px;
+  }
+}
+
+/* Clean, unobtrusive thin scrollbar inside modal scroll area */
+.auth-scroll-area {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(13, 74, 40, 0.24) transparent;
+}
+
+.auth-scroll-area::-webkit-scrollbar {
+  width: 5px;
+}
+
+.auth-scroll-area::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.auth-scroll-area::-webkit-scrollbar-thumb {
+  background: rgba(13, 74, 40, 0.22);
+  border-radius: 9999px;
+}
+
+.auth-scroll-area::-webkit-scrollbar-thumb:hover {
+  background: rgba(13, 74, 40, 0.38);
+}
+
+/* Subtle GPU shimmer sweep on primary CTA hover */
+.auth-btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.auth-btn-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 25%,
+    rgba(255, 255, 255, 0.22) 50%,
+    transparent 75%
+  );
+  transform: translateX(-120%);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.auth-btn-shimmer:hover:not(:disabled)::after {
+  transform: translateX(120%);
+}
+
+/* Short-height landscape phone compactness */
+@media (max-height: 540px) and (max-width: 900px) {
+  .auth-landscape-compact {
+    padding-top: 0.75rem !important;
+    padding-bottom: 0.75rem !important;
+  }
+}
+
+/* Solid fallback for browsers without backdrop-filter support */
+.auth-glass-left {
+  background: rgba(252, 251, 247, 0.98);
+}
+
+.auth-glass-right {
+  position: relative;
+  background: linear-gradient(160deg, #064e3b 0%, #0a6847 55%, #059669 100%);
+  border-radius: 22px 42px 22px 38px;
+}
+
+@media (min-width: 768px) {
+  .auth-glass-right {
+    border-radius: 64px 66px 24px 56px;
+  }
+}
+
+/* Slowly breathing secondary gradient layer (animates opacity only for 60fps performance) */
+.auth-glass-right-shift {
+  background: linear-gradient(150deg, rgba(4, 120, 87, 0.62) 0%, rgba(16, 185, 129, 0.45) 55%, rgba(6, 78, 59, 0.58) 100%);
+  animation: authGreenShift 10s ease-in-out infinite alternate;
+  will-change: opacity;
+}
+
+.auth-logo-badge {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  border-radius: 14px;
+  box-shadow:
+    0 8px 20px -6px rgba(7, 59, 34, 0.18),
+    0 2px 5px rgba(15, 23, 42, 0.06);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .auth-glass-backdrop {
+    background: linear-gradient(
+      145deg,
+      rgba(6, 36, 20, 0.52) 0%,
+      rgba(10, 22, 18, 0.44) 50%,
+      rgba(6, 36, 20, 0.56) 100%
+    );
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+  }
+
+  .auth-glass-shell {
+    background: linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.82) 0%,
+      rgba(250, 248, 242, 0.76) 100%
+    );
+    backdrop-filter: blur(20px) saturate(1.4);
+    -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  }
+
+  .auth-glass-left {
+    background: transparent;
+  }
+
+  .auth-glass-right {
+    background: linear-gradient(
+      160deg,
+      rgba(6, 78, 59, 0.9) 0%,
+      rgba(11, 96, 63, 0.84) 52%,
+      rgba(5, 150, 105, 0.78) 100%
+    );
+    backdrop-filter: blur(18px) saturate(1.35);
+    -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  }
+
+  .auth-logo-badge {
+    background: rgba(255, 255, 255, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+}
+
+/* Abstract morphing blobs positioned strictly BEHIND the floating modal */
+.auth-blob {
+  pointer-events: none;
+  border-radius: 58% 42% 55% 45% / 48% 55% 45% 52%;
+  filter: blur(26px);
+  will-change: transform, opacity;
+}
+
+.auth-blob-1 {
+  background: radial-gradient(circle at 35% 35%, rgba(16, 185, 129, 0.55), rgba(5, 150, 105, 0.25));
+  animation: authBlobDriftA 9s ease-in-out infinite alternate;
+}
+
+.auth-blob-2 {
+  border-radius: 44% 56% 48% 52% / 55% 45% 52% 48%;
+  background: radial-gradient(circle at 50% 50%, rgba(250, 204, 21, 0.48), rgba(245, 158, 11, 0.2));
+  animation: authBlobDriftB 10s ease-in-out infinite alternate;
+}
+
+.auth-blob-3 {
+  border-radius: 52% 48% 42% 58% / 46% 54% 48% 52%;
+  background: radial-gradient(circle at 40% 60%, rgba(254, 243, 199, 0.52), rgba(253, 230, 138, 0.2));
+  animation: authBlobDriftC 8.5s ease-in-out infinite alternate;
+}
+
+@keyframes authGreenShift {
+  0% {
+    opacity: 0.15;
+  }
+  100% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes authBlobDriftA {
+  0% {
+    transform: translate3d(0px, 0px, 0) scale(1) rotate(0deg);
+    border-radius: 58% 42% 55% 45% / 48% 55% 45% 52%;
+  }
+  100% {
+    transform: translate3d(10px, -10px, 0) scale(1.06, 0.95) rotate(8deg);
+    border-radius: 44% 56% 46% 54% / 56% 44% 54% 46%;
+  }
+}
+
+@keyframes authBlobDriftB {
+  0% {
+    transform: translate3d(0px, 0px, 0) scale(1) rotate(0deg);
+    border-radius: 44% 56% 48% 52% / 55% 45% 52% 48%;
+  }
+  100% {
+    transform: translate3d(-11px, 9px, 0) scale(0.95, 1.07) rotate(-7deg);
+    border-radius: 56% 44% 58% 42% / 44% 56% 46% 54%;
+  }
+}
+
+@keyframes authBlobDriftC {
+  0% {
+    transform: translate3d(0px, 0px, 0) scale(1) rotate(0deg);
+    border-radius: 52% 48% 42% 58% / 46% 54% 48% 52%;
+  }
+  100% {
+    transform: translate3d(9px, 10px, 0) scale(1.05, 0.96) rotate(6deg);
+    border-radius: 42% 58% 54% 46% / 54% 46% 56% 44%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-glass-right-shift,
+  .auth-blob-1,
+  .auth-blob-2,
+  .auth-blob-3 {
+    animation: none !important;
+  }
+
+  .auth-btn-shimmer::after {
+    display: none !important;
+  }
+}
+
+
+
 
 
 

@@ -10,6 +10,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { db } from './useAdminSession';
 import type { AdminOutletContext } from './AdminLayout';
+import { formatBackendError, validateUploadFile } from './permissions';
 import { convertImageToWebP, formatBytes } from '../lib/webpConverter';
 
 type Fac = {
@@ -120,13 +121,14 @@ export const FasilitasEditor: React.FC = () => {
   const patch = (id: string, p: Partial<Fac>) => setItems((l) => l.map((x) => (x.id === id ? { ...x, ...p } : x)));
 
   const upload = async (id: string, rawFile: File) => {
-    if (rawFile.size > 20 * 1024 * 1024) { setStatus('error'); setMsg('Ukuran foto maksimal 20 MB.'); return; }
+    const check = validateUploadFile(rawFile, { kind: 'image', maxBytes: 20 * 1024 * 1024 });
+    if (!check.ok) { setStatus('error'); setMsg(check.error); return; }
     const converted = await convertImageToWebP(rawFile, { maxWidth: 1600, maxHeight: 1600, quality: 0.82 });
     const file = converted.file;
     const ext = file.type === 'image/webp' ? 'webp' : file.type === 'image/png' ? 'png' : 'jpg';
     const path = `facilities/${crypto.randomUUID()}.${ext}`;
     const { error } = await db.storage.from('cms-images').upload(path, file, { contentType: file.type, cacheControl: '31536000' });
-    if (error) { setStatus('error'); setMsg(`Gagal mengunggah foto: ${error.message}`); return; }
+    if (error) { setStatus('error'); setMsg(formatBackendError(error, 'Gagal mengunggah foto fasilitas.').message); return; }
     patch(id, { image_url: db.storage.from('cms-images').getPublicUrl(path).data.publicUrl });
     setStatus('saved');
     setMsg(`Foto fasilitas otomatis dikonversi ke WebP (${formatBytes(converted.originalSize)} → ${formatBytes(converted.compressedSize)}).`);
@@ -156,19 +158,29 @@ export const FasilitasEditor: React.FC = () => {
     setStatus('saved'); setMsg('Tersimpan. Website publik sudah diperbarui.');
   };
 
-  const btn = (active: boolean) => `rounded-lg p-1.5 ${active ? 'bg-[#115E59] text-white' : 'text-zinc-600 hover:bg-zinc-100'}`;
+  const btn = (active: boolean) => `rounded-lg p-1.5 ${active ? 'bg-[#1E3A5F] text-white' : 'text-zinc-600 hover:bg-zinc-100'}`;
   const shown = items.filter((f) => f.is_active);
 
-  if (!ready) return <p className="text-sm text-zinc-500">Memuat…</p>;
+  if (!ready) {
+    return (
+      <div className="grid gap-5 xl:grid-cols-2 animate-pulse">
+        <div className="space-y-3">
+          <div className="h-10 rounded-xl bg-white border border-slate-200" />
+          {[1, 2, 3].map((n) => <div key={n} className="h-32 rounded-2xl bg-white border border-slate-200" />)}
+        </div>
+        <div className="h-80 rounded-2xl bg-white border border-slate-200" />
+      </div>
+    );
+  }
 
   return (
     <div className="grid gap-5 xl:grid-cols-2">
       <section className="space-y-4">
         <div className="flex items-center justify-between">
-          <h1 className="text-lg font-bold text-teal-950">Fasilitas</h1>
+          <h1 className="text-lg font-bold text-[#1E3A5F]">Fasilitas</h1>
           {(canEdit || canCreate) && (
             <button onClick={save} disabled={status === 'saving'}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#115E59] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+              className="inline-flex items-center gap-2 rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 transition-colors cursor-pointer">
               <Save size={16} /> {status === 'saving' ? 'Menyimpan…' : 'Simpan'}
             </button>
           )}
