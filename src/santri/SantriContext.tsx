@@ -6,9 +6,15 @@ export interface SantriProfile {
   id: string;
   full_name: string;
   email: string | null;
+  username?: string | null;
   nis: string | null;
+  nisn?: string | null;
   kelas: string | null;
   angkatan: string | null;
+  tempat_lahir?: string | null;
+  tanggal_lahir?: string | null;
+  ttl?: string | null;
+  alamat_lengkap?: string | null;
   kamar_asrama: string | null;
   wali_santri: string | null;
   no_wa_wali?: string | null;
@@ -124,7 +130,7 @@ const FALLBACK_PROFILE: SantriProfile = {
   full_name: 'Ahmad Zaki Al-Maknuuni',
   email: 'santri@ppjauharulmaknuun.sch.id',
   nis: '70045189-089',
-  kelas: 'VIII-A Tahfidz',
+  kelas: 'Kelas 8 A',
   angkatan: '2025',
   kamar_asrama: 'Al-Ghazali 03',
   wali_santri: "H. Muhammad Syafi'i",
@@ -228,7 +234,7 @@ const FALLBACK_TUGAS: TugasItem[] = [
     mapel: 'IPA & Robotika STEM',
     guru_id: null,
     guru_nama: 'Ustadzah Ria & Ustadzah Anggun',
-    kelas_target: 'VIII-A Tahfidz',
+    kelas_target: 'Kelas 8 A',
     deadline: new Date(Date.now() + 4 * 86400000).toISOString(),
     attachment_url: ['/docs/stem/LKPD_STEM_Hydrolift_Hukum_Pascal_Kelas_8.docx'],
     tipe: 'project',
@@ -445,8 +451,13 @@ export const SantriProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             full_name: updated.full_name,
             email: updated.email,
             nis: updated.nis,
+            nisn: updated.nisn ?? updated.nis,
             kelas: updated.kelas,
             angkatan: updated.angkatan,
+            tempat_lahir: updated.tempat_lahir ?? null,
+            tanggal_lahir: updated.tanggal_lahir ?? null,
+            ttl: updated.ttl ?? null,
+            alamat_lengkap: updated.alamat_lengkap ?? null,
             kamar_asrama: updated.kamar_asrama,
             wali_santri: updated.wali_santri,
             no_wa_wali: updated.no_wa_wali || '',

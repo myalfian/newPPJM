@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   ClipboardCheck,
   Clock,
@@ -22,9 +22,15 @@ type FilterTipe = 'semua' | 'harian' | 'pekanan' | 'project' | 'tahfidz';
 
 export const SantriTugasListPage: React.FC = () => {
   const { tugasList, submissionsMap, loading } = useSantri();
+  const [searchParams] = useSearchParams();
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('semua');
   const [filterTipe, setFilterTipe] = useState<FilterTipe>('semua');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') || '');
+
+  useEffect(() => {
+    const q = searchParams.get('q');
+    if (q !== null) setSearchQuery(q);
+  }, [searchParams]);
 
   const counts = useMemo(() => {
     let belum = 0;

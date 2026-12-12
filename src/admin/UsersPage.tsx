@@ -29,6 +29,14 @@ import {
   type PermAction,
   type UserPermissionOverride,
 } from './permissions';
+import {
+  DEFAULT_SANTRI_KELAS,
+  DEFAULT_ACTIVE_KELAS,
+  formatKelasLabel,
+  getDefaultSantriAvatar,
+  isSafeAvatarUrl,
+  useMasterKelas,
+} from '../constants/kelas';
 
 export interface DynamicProfileRecord {
   id: string;
@@ -37,9 +45,13 @@ export interface DynamicProfileRecord {
   username: string | null;
   role: string;
   nis: string | null;
+  nisn?: string | null;
   nip: string | null;
   kelas: string | null;
   angkatan: string | null;
+  tempat_lahir?: string | null;
+  tanggal_lahir?: string | null;
+  ttl?: string | null;
   asrama_kamar: string | null;
   kamar_asrama: string | null;
   mapel_ampu: string[] | null;
@@ -64,15 +76,6 @@ export interface DynamicProfileRecord {
   updated_at: string;
   last_login: string | null;
 }
-
-const KELAS_CHOICES = [
-  'VII-A Tahfidz',
-  'VII-B Sains STEM',
-  'VIII-A Tahfidz',
-  'VIII-B Sains STEM',
-  'IX-A Tahfidz',
-  'IX-B Sains STEM',
-];
 
 const MAPEL_CHOICES = [
   "Tahfidzul Qur'an",
@@ -104,12 +107,14 @@ function generateUsername(name: string): string {
 }
 
 export const UsersPage: React.FC = () => {
+  const KELAS_CHOICES = useMasterKelas();
   const [users, setUsers] = useState<DynamicProfileRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [roleFilter, setRoleFilter] = useState<'all' | CanonicalRole>('all');
+  const [kelasFilter, setKelasFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
-  const pageSize = 8;
+  const pageSize = 15;
 
   // Toast
   const [toast, setToast] = useState<{ title: string; detail?: string } | null>(null);
@@ -132,7 +137,10 @@ export const UsersPage: React.FC = () => {
 
   // Santri specific fields
   const [formNis, setFormNis] = useState('');
-  const [formKelas, setFormKelas] = useState('VIII-A Tahfidz');
+  const [formNisn, setFormNisn] = useState('');
+  const [formTempatLahir, setFormTempatLahir] = useState('');
+  const [formTanggalLahir, setFormTanggalLahir] = useState('');
+  const [formKelas, setFormKelas] = useState(DEFAULT_SANTRI_KELAS);
   const [formAngkatan, setFormAngkatan] = useState('2025/2026');
   const [formAsramaKamar, setFormAsramaKamar] = useState('Al-Ghazali 04');
   const [formHafalanJuz, setFormHafalanJuz] = useState(5);
@@ -144,7 +152,7 @@ export const UsersPage: React.FC = () => {
   const [formNip, setFormNip] = useState('');
   const [formJabatan, setFormJabatan] = useState('');
   const [formMapelAmpu, setFormMapelAmpu] = useState<string[]>(["Tahfidzul Qur'an"]);
-  const [formKelasAmpu, setFormKelasAmpu] = useState<string[]>(['VIII-A Tahfidz']);
+  const [formKelasAmpu, setFormKelasAmpu] = useState<string[]>([DEFAULT_ACTIVE_KELAS]);
   const [savingUser, setSavingUser] = useState(false);
 
   // Bagi Credential Modal
@@ -263,6 +271,9 @@ export const UsersPage: React.FC = () => {
     return users.filter((u) => {
       const canonical = normalizeCanonicalRole(u.role);
       const matchRole = roleFilter === 'all' || canonical === roleFilter;
+      const matchKelas =
+        kelasFilter === 'all' ||
+        (canonical === 'santri' && (u.kelas || '') === kelasFilter);
       const q = searchQuery.trim().toLowerCase();
       const matchSearch =
         !q ||
@@ -270,12 +281,15 @@ export const UsersPage: React.FC = () => {
         (u.username || '').toLowerCase().includes(q) ||
         (u.email || '').toLowerCase().includes(q) ||
         (u.nis || '').toLowerCase().includes(q) ||
+        (u.nisn || '').toLowerCase().includes(q) ||
+        (u.ttl || '').toLowerCase().includes(q) ||
+        (u.alamat_lengkap || '').toLowerCase().includes(q) ||
         (u.nip || '').toLowerCase().includes(q) ||
         (u.kelas || '').toLowerCase().includes(q) ||
         (u.jabatan || '').toLowerCase().includes(q);
-      return matchRole && matchSearch;
+      return matchRole && matchKelas && matchSearch;
     });
-  }, [users, roleFilter, searchQuery]);
+  }, [users, roleFilter, kelasFilter, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
   const paginatedUsers = useMemo(() => {
@@ -285,7 +299,7 @@ export const UsersPage: React.FC = () => {
 
   useEffect(() => {
     setPage(1);
-  }, [roleFilter, searchQuery]);
+  }, [roleFilter, kelasFilter, searchQuery]);
 
   const openCreateModal = () => {
     setEditingUser(null);
@@ -293,22 +307,25 @@ export const UsersPage: React.FC = () => {
     setFormFullName('');
     setFormUsername('');
     setFormEmail('');
-    setFormWa('0821-3160-6535');
-    setFormAlamat('Jl. Raya Dukun-Lasem RT 01 RW 01 Kec. Sidayu Kab. Gresik');
-    setFormFotoUrl('https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80');
+    setFormWa('');
+    setFormAlamat('');
+    setFormFotoUrl(getDefaultSantriAvatar(DEFAULT_SANTRI_KELAS));
     setFormStatusAktif(true);
-    setFormNis('2026080' + Math.floor(10 + Math.random() * 89));
-    setFormKelas('VIII-A Tahfidz');
-    setFormAngkatan('2025/2026');
-    setFormAsramaKamar('Al-Ghazali 04');
-    setFormHafalanJuz(5);
+    setFormNis('');
+    setFormNisn('');
+    setFormTempatLahir('Gresik');
+    setFormTanggalLahir('');
+    setFormKelas(DEFAULT_SANTRI_KELAS);
+    setFormAngkatan('2026/2027');
+    setFormAsramaKamar('');
+    setFormHafalanJuz(3);
     setFormNamaAyah('');
     setFormNamaIbu('');
     setFormKontakWali('');
     setFormNip('19920101-202201-1-0' + Math.floor(10 + Math.random() * 89));
     setFormJabatan('Guru Pengampu SMP Plus');
     setFormMapelAmpu(["Tahfidzul Qur'an", 'IPA & Robotika STEM']);
-    setFormKelasAmpu(['VIII-A Tahfidz']);
+    setFormKelasAmpu([DEFAULT_ACTIVE_KELAS]);
     setShowFormModal(true);
   };
 
@@ -321,10 +338,13 @@ export const UsersPage: React.FC = () => {
     setFormEmail(u.email || '');
     setFormWa(u.wa_number || u.phone || '');
     setFormAlamat(u.alamat_lengkap || '');
-    setFormFotoUrl(u.foto_url || '');
+    setFormFotoUrl(u.foto_url || (canonical === 'santri' ? getDefaultSantriAvatar(u.kelas) : ''));
     setFormStatusAktif(u.status_aktif !== false);
-    setFormNis(u.nis || '');
-    setFormKelas(u.kelas || 'VIII-A Tahfidz');
+    setFormNis(u.nis || u.nisn || '');
+    setFormNisn(u.nisn || u.nis || '');
+    setFormTempatLahir(u.tempat_lahir || (u.ttl ? u.ttl.split(',')[0]?.trim() : ''));
+    setFormTanggalLahir(u.tanggal_lahir || (u.ttl && u.ttl.includes(',') ? u.ttl.split(',').slice(1).join(',').trim() : ''));
+    setFormKelas(u.kelas || DEFAULT_SANTRI_KELAS);
     setFormAngkatan(u.angkatan || '2025/2026');
     setFormAsramaKamar(u.asrama_kamar || u.kamar_asrama || '');
     setFormHafalanJuz(u.hafalan_juz ?? 5);
@@ -334,7 +354,7 @@ export const UsersPage: React.FC = () => {
     setFormNip(u.nip || '');
     setFormJabatan(u.jabatan || '');
     setFormMapelAmpu(u.mapel_ampu?.length ? u.mapel_ampu : u.mapel_diampu || []);
-    setFormKelasAmpu(u.kelas_ampu?.length ? u.kelas_ampu : ['VIII-A Tahfidz']);
+    setFormKelasAmpu(u.kelas_ampu?.length ? u.kelas_ampu : [DEFAULT_ACTIVE_KELAS]);
     setShowFormModal(true);
   };
 
@@ -343,28 +363,47 @@ export const UsersPage: React.FC = () => {
     if (!formFullName.trim()) return;
     setSavingUser(true);
 
-    const computedUsername = formUsername.trim() || generateUsername(formFullName);
-    const computedEmail = formEmail.trim() || `${computedUsername}@ppjauharulmaknuun.sch.id`;
     const isSantri = formRole === 'santri';
     const isGuruOrMusyrif = formRole === 'guru' || formRole === 'musyrif';
+    const normalizedNisn = (formNisn.trim() || formNis.trim());
+    const computedUsername =
+      formUsername.trim() ||
+      (isSantri && normalizedNisn ? normalizedNisn.toLowerCase() : generateUsername(formFullName));
+    const computedEmail =
+      formEmail.trim() ||
+      (isSantri ? `${computedUsername}@santri.ppjm.sch.id` : `${computedUsername}@ppjauharulmaknuun.sch.id`);
+    const computedTtl =
+      formTempatLahir.trim() && formTanggalLahir.trim()
+        ? `${formTempatLahir.trim()}, ${formTanggalLahir.trim()}`
+        : formTempatLahir.trim() || formTanggalLahir.trim() || null;
+
+    const safeFoto = isSafeAvatarUrl(formFotoUrl)
+      ? formFotoUrl.trim()
+      : isSantri
+      ? getDefaultSantriAvatar(formKelas)
+      : null;
 
     const { error } = await db.rpc('admin_upsert_user_account', {
       p_id: editingUser?.id ?? null,
       p_email: computedEmail,
-      p_password: editingUser ? null : generateRandomPassword(),
+      p_password: null,
       p_full_name: formFullName.trim(),
       p_username: computedUsername,
       p_role: formRole,
-      p_nis: isSantri ? formNis.trim() : null,
+      p_nis: isSantri ? (formNis.trim() || normalizedNisn || null) : null,
+      p_nisn: isSantri ? (normalizedNisn || null) : null,
+      p_tempat_lahir: isSantri ? (formTempatLahir.trim() || null) : null,
+      p_tanggal_lahir: isSantri ? (formTanggalLahir.trim() || null) : null,
+      p_ttl: isSantri ? computedTtl : null,
       p_nip: !isSantri ? formNip.trim() : null,
       p_kelas: isSantri ? formKelas : null,
       p_angkatan: isSantri ? formAngkatan : null,
       p_asrama_kamar: isSantri || formRole === 'musyrif' ? formAsramaKamar : null,
       p_mapel_ampu: isGuruOrMusyrif ? formMapelAmpu : [],
       p_kelas_ampu: isGuruOrMusyrif ? formKelasAmpu : [],
-      p_jabatan: isSantri ? `Santri Kelas ${formKelas}` : formJabatan || getRoleMeta(formRole).label,
+      p_jabatan: isSantri ? `Santri ${formatKelasLabel(formKelas)}` : formJabatan || getRoleMeta(formRole).label,
       p_status_aktif: formStatusAktif,
-      p_foto_url: formFotoUrl.trim() || null,
+      p_foto_url: safeFoto,
       p_bio: editingUser?.bio ?? null,
       p_alamat_lengkap: formAlamat.trim() || null,
       p_wa_number: formWa.trim() || null,
@@ -438,22 +477,27 @@ export const UsersPage: React.FC = () => {
 
   const handleSaveGeneratedCredential = async () => {
     if (!credUser) return;
+    if (credPassword.trim().length < 8) {
+      triggerToast('Kata Sandi Terlalu Pendek', 'Minimal 8 karakter untuk keamanan akun.');
+      return;
+    }
     setCredGenerating(true);
-    const uname = credUser.username || generateUsername(credUser.full_name);
-    const email = credUser.email || `${uname}@ppjauharulmaknuun.sch.id`;
 
-    await db.rpc('admin_upsert_user_account', {
-      p_id: credUser.id,
-      p_email: email,
-      p_password: credPassword,
-      p_full_name: credUser.full_name,
-      p_username: uname,
-      p_role: normalizeCanonicalRole(credUser.role),
+    const { error } = await db.rpc('admin_reset_user_password', {
+      p_user_id: credUser.id,
+      p_new_password: credPassword.trim(),
     });
 
     setCredGenerating(false);
+    if (error) {
+      triggerToast('Gagal Mereset Kata Sandi', error.message);
+      return;
+    }
     setCredSaved(true);
-    triggerToast('Credential Berhasil Di-reset', `Kata sandi baru untuk ${credUser.full_name} telah aktif.`);
+    triggerToast(
+      'Credential Berhasil Di-reset & Tercatat Audit',
+      `Kata sandi baru untuk ${credUser.full_name} telah aktif (wajib ganti saat login).`
+    );
   };
 
   const toggleArrayItem = (arr: string[], item: string, setter: (v: string[]) => void) => {
@@ -547,15 +591,33 @@ export const UsersPage: React.FC = () => {
             })}
           </div>
 
-          <div className="relative w-full sm:w-72">
-            <Search className="h-4 w-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari nama, username, NIS/NIP, kelas..."
-              className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] pl-9 pr-3.5 py-2 text-xs text-stone-800 focus:border-[#115E59] focus:bg-white focus:outline-none"
-            />
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            {(roleFilter === 'all' || roleFilter === 'santri') && (
+              <select
+                value={kelasFilter}
+                onChange={(e) => setKelasFilter(e.target.value)}
+                aria-label="Filter berdasarkan kelas"
+                className="rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-stone-700 focus:border-[#115E59] focus:bg-white focus:outline-none"
+              >
+                <option value="all">Semua Kelas</option>
+                {KELAS_CHOICES.map((k) => (
+                  <option key={k} value={k}>
+                    {k}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <div className="relative flex-1 sm:w-72">
+              <Search className="h-4 w-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari nama, NISN, username, kelas, alamat..."
+                className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] pl-9 pr-3.5 py-2 text-xs text-stone-800 focus:border-[#115E59] focus:bg-white focus:outline-none"
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -605,10 +667,12 @@ export const UsersPage: React.FC = () => {
                             <img
                               src={
                                 u.foto_url ||
-                                'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80'
+                                (canonical === 'santri'
+                                  ? getDefaultSantriAvatar(u.kelas)
+                                  : '/images/avatars/santri-putra.svg')
                               }
                               alt={u.full_name}
-                              className="h-9 w-9 rounded-xl object-cover border border-stone-200 shrink-0"
+                              className="h-9 w-9 rounded-xl object-cover border border-stone-200 shrink-0 bg-emerald-50"
                             />
                             <div className="min-w-0 flex-1">
                               <p className="font-bold text-stone-900 leading-snug break-words text-xs sm:text-sm" title={u.full_name}>
@@ -638,13 +702,20 @@ export const UsersPage: React.FC = () => {
 
                         <td className="py-3.5 px-3.5">
                           {canonical === 'santri' ? (
-                            <div>
+                            <div className="space-y-0.5">
                               <p className="text-xs font-bold text-stone-800 leading-snug">
-                                Kelas {u.kelas || 'VIII-A Tahfidz'} • {u.asrama_kamar || u.kamar_asrama || 'Asrama Putra'}
+                                {formatKelasLabel(u.kelas)}
+                                {u.angkatan ? ` • TA ${u.angkatan}` : ''}
                               </p>
-                              <p className="text-[11px] text-stone-500 mt-0.5">
-                                <span className="font-mono whitespace-nowrap">NIS: {u.nis || '-'}</span> • Tahfidz: {u.hafalan_juz ?? 0} Juz
+                              <p className="text-[11px] text-stone-500">
+                                <span className="font-mono whitespace-nowrap">NISN: {u.nisn || u.nis || '-'}</span>
+                                {u.ttl ? ` • ${u.ttl}` : ''}
                               </p>
+                              {u.alamat_lengkap && (
+                                <p className="text-[10.5px] text-stone-400 line-clamp-1 max-w-[260px]" title={u.alamat_lengkap}>
+                                  {u.alamat_lengkap}
+                                </p>
+                              )}
                             </div>
                           ) : (
                             <div>
@@ -782,14 +853,20 @@ export const UsersPage: React.FC = () => {
                     <div className="p-2.5 rounded-xl bg-[#FAF8F5] border border-stone-100 text-xs space-y-1">
                       {canonical === 'santri' ? (
                         <>
-                          <div className="flex justify-between text-stone-700">
-                            <span className="text-stone-400">Kelas / Kamar:</span>
-                            <span className="font-bold">{u.kelas || 'VIII-A Tahfidz'} • {u.asrama_kamar || u.kamar_asrama || 'Asrama'}</span>
+                          <div className="flex justify-between gap-2 text-stone-700">
+                            <span className="text-stone-400 shrink-0">Kelas &amp; NISN:</span>
+                            <span className="font-bold text-right">{formatKelasLabel(u.kelas)} • {u.nisn || u.nis || '-'}</span>
                           </div>
-                          <div className="flex justify-between text-stone-700">
-                            <span className="text-stone-400">NIS &amp; Hafalan:</span>
-                            <span className="font-bold">NIS: {u.nis || '-'} | {u.hafalan_juz ?? 0} Juz</span>
+                          <div className="flex justify-between gap-2 text-stone-700">
+                            <span className="text-stone-400 shrink-0">TTL:</span>
+                            <span className="font-semibold text-right">{u.ttl || '-'}</span>
                           </div>
+                          {u.alamat_lengkap && (
+                            <div className="flex justify-between gap-2 text-stone-700">
+                              <span className="text-stone-400 shrink-0">Alamat:</span>
+                              <span className="text-right line-clamp-2">{u.alamat_lengkap}</span>
+                            </div>
+                          )}
                         </>
                       ) : (
                         <>
@@ -992,20 +1069,35 @@ export const UsersPage: React.FC = () => {
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-stone-700 mb-1">Nomor Induk Santri (NIS) *</label>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">NISN *</label>
                       <input
                         required
                         type="text"
-                        value={formNis}
-                        onChange={(e) => setFormNis(e.target.value)}
-                        className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold"
+                        value={formNisn}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setFormNisn(v);
+                          setFormNis(v);
+                          if (!editingUser && v.trim()) {
+                            setFormUsername(v.trim().toLowerCase());
+                            setFormEmail(`${v.trim().toLowerCase()}@santri.ppjm.sch.id`);
+                          }
+                        }}
+                        placeholder="Contoh: 134358539 / Temp001"
+                        className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-mono font-bold"
                       />
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-stone-700 mb-1">Kelas</label>
                       <select
                         value={formKelas}
-                        onChange={(e) => setFormKelas(e.target.value)}
+                        onChange={(e) => {
+                          const nextKelas = e.target.value;
+                          setFormKelas(nextKelas);
+                          if (!formFotoUrl || formFotoUrl.startsWith('/images/avatars/santri-')) {
+                            setFormFotoUrl(getDefaultSantriAvatar(nextKelas));
+                          }
+                        }}
                         className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold"
                       >
                         {KELAS_CHOICES.map((k) => (
@@ -1016,12 +1108,32 @@ export const UsersPage: React.FC = () => {
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-stone-700 mb-1">Angkatan</label>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">Angkatan / TA</label>
                       <input
                         type="text"
                         value={formAngkatan}
                         onChange={(e) => setFormAngkatan(e.target.value)}
+                        placeholder="2026/2027"
                         className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">Tempat Lahir</label>
+                      <input
+                        type="text"
+                        value={formTempatLahir}
+                        onChange={(e) => setFormTempatLahir(e.target.value)}
+                        placeholder="Gresik"
+                        className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">Tanggal Lahir</label>
+                      <input
+                        type="date"
+                        value={/^\d{4}-\d{2}-\d{2}$/.test(formTanggalLahir) ? formTanggalLahir : ''}
+                        onChange={(e) => setFormTanggalLahir(e.target.value)}
+                        className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold"
                       />
                     </div>
                     <div>
@@ -1252,30 +1364,48 @@ export const UsersPage: React.FC = () => {
             </p>
 
             <div className="rounded-2xl border border-teal-900/15 bg-[#FAF8F5] p-4 font-mono text-xs space-y-2">
+              {normalizeCanonicalRole(credUser.role) === 'santri' && (
+                <div className="flex justify-between">
+                  <span className="text-stone-500">Kelas / NISN:</span>
+                  <strong className="text-stone-900">
+                    {formatKelasLabel(credUser.kelas)} • {credUser.nisn || credUser.nis || '-'}
+                  </strong>
+                </div>
+              )}
               <div className="flex justify-between">
-                <span className="text-stone-500">Username:</span>
+                <span className="text-stone-500">Username Login:</span>
                 <strong className="text-stone-900">
                   {credUser.username || generateUsername(credUser.full_name)}
                 </strong>
               </div>
-              <div className="flex justify-between">
-                <span className="text-stone-500">Email Login:</span>
-                <strong className="text-stone-900">
-                  {credUser.email || `${generateUsername(credUser.full_name)}@ppjauharulmaknuun.sch.id`}
+              <div className="flex justify-between gap-2">
+                <span className="text-stone-500 shrink-0">Email Login:</span>
+                <strong className="text-stone-900 truncate">
+                  {credUser.email || `${generateUsername(credUser.full_name)}@santri.ppjm.sch.id`}
                 </strong>
               </div>
-              <div className="flex justify-between items-center pt-1 border-t border-stone-200/70">
-                <span className="text-stone-500">Password Baru:</span>
-                <div className="flex items-center gap-1.5">
-                  <strong className="text-[#115E59] text-sm">{credPassword}</strong>
+              <div className="flex justify-between items-center gap-2 pt-1.5 border-t border-stone-200/70">
+                <span className="text-stone-500 shrink-0">Password Baru:</span>
+                <div className="flex items-center gap-1.5 flex-1 justify-end">
+                  <input
+                    type="text"
+                    value={credPassword}
+                    onChange={(e) => {
+                      setCredPassword(e.target.value);
+                      setCredSaved(false);
+                    }}
+                    minLength={8}
+                    aria-label="Password baru"
+                    className="w-40 rounded-lg border border-stone-200 bg-white px-2 py-1 text-right font-mono text-xs font-bold text-[#115E59] focus:border-[#115E59] focus:outline-none"
+                  />
                   <button
                     type="button"
                     onClick={() => {
                       setCredPassword(generateRandomPassword(12));
                       setCredSaved(false);
                     }}
-                    className="p-1 rounded hover:bg-stone-200 text-stone-600"
-                    title="Acak ulang password"
+                    className="p-1.5 rounded-lg hover:bg-stone-200 text-stone-600 cursor-pointer"
+                    title="Acak ulang password aman"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
                   </button>
@@ -1287,7 +1417,12 @@ export const UsersPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  const text = `Akun Portal PP Jauharul Maknuun\nNama: ${credUser.full_name}\nRole: ${getRoleMeta(credUser.role).label}\nEmail: ${credUser.email}\nPassword: ${credPassword}`;
+                  const uname = credUser.username || generateUsername(credUser.full_name);
+                  const kelasLine =
+                    normalizeCanonicalRole(credUser.role) === 'santri'
+                      ? `\nKelas: ${formatKelasLabel(credUser.kelas)}\nNISN: ${credUser.nisn || credUser.nis || '-'}`
+                      : '';
+                  const text = `Akun Portal PP Jauharul Maknuun\nNama: ${credUser.full_name}\nRole: ${getRoleMeta(credUser.role).label}${kelasLine}\nUsername / NISN Login: ${uname}\nEmail Login: ${credUser.email}\nPassword: ${credPassword}`;
                   navigator.clipboard.writeText(text);
                   triggerToast('Credential Disalin ke Clipboard');
                 }}

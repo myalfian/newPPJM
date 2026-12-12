@@ -33,6 +33,13 @@ import {
 } from '../../admin/permissions';
 import { SantriTipTapEditor } from '../../santri/SantriTipTap';
 import { useAuth } from '../../hooks/useAuth';
+import {
+  DEFAULT_ACTIVE_KELAS,
+  DEFAULT_SANTRI_KELAS,
+  getDefaultSantriAvatar,
+  isSafeAvatarUrl,
+  useMasterKelas,
+} from '../../constants/kelas';
 import type { DynamicProfileRecord } from '../../admin/UsersPage';
 
 const db = supabase as any;
@@ -47,16 +54,8 @@ const MAPEL_OPTIONS = [
   'Adab & Akhlak Pesantren',
 ];
 
-const KELAS_OPTIONS = [
-  'VII-A Tahfidz',
-  'VII-B Sains STEM',
-  'VIII-A Tahfidz',
-  'VIII-B Sains STEM',
-  'IX-A Tahfidz',
-  'IX-B Sains STEM',
-];
-
 export const UserProfilePage: React.FC = () => {
+  const KELAS_OPTIONS = useMasterKelas();
   const { user, isSuperAdmin } = useAuth();
   const [allProfiles, setAllProfiles] = useState<DynamicProfileRecord[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<string>('');
@@ -78,8 +77,10 @@ export const UserProfilePage: React.FC = () => {
   // Editable form state
   const [fullName, setFullName] = useState('');
   const [nis, setNis] = useState('');
+  const [tempatLahir, setTempatLahir] = useState('');
+  const [tanggalLahir, setTanggalLahir] = useState('');
   const [nip, setNip] = useState('');
-  const [kelas, setKelas] = useState('VIII-A Tahfidz');
+  const [kelas, setKelas] = useState(DEFAULT_SANTRI_KELAS);
   const [angkatan, setAngkatan] = useState('2025/2026');
   const [asramaKamar, setAsramaKamar] = useState('Al-Ghazali 04');
   const [hafalanJuz, setHafalanJuz] = useState(9);
@@ -163,10 +164,22 @@ export const UserProfilePage: React.FC = () => {
   useEffect(() => {
     if (!currentProfile) return;
     setFullName(currentProfile.full_name || '');
-    setNis(currentProfile.nis || '202608001');
+    setNis(currentProfile.nisn || currentProfile.nis || '202608001');
+    setTempatLahir(
+      currentProfile.tempat_lahir ||
+        (currentProfile.ttl ? currentProfile.ttl.split(',')[0]?.trim() : '') ||
+        ''
+    );
+    setTanggalLahir(
+      currentProfile.tanggal_lahir ||
+        (currentProfile.ttl && currentProfile.ttl.includes(',')
+          ? currentProfile.ttl.split(',').slice(1).join(',').trim()
+          : '') ||
+        ''
+    );
     setNip(currentProfile.nip || '19920814-202101-1-003');
-    setKelas(currentProfile.kelas || 'VIII-A Tahfidz');
-    setAngkatan(currentProfile.angkatan || '2025/2026');
+    setKelas(currentProfile.kelas || DEFAULT_SANTRI_KELAS);
+    setAngkatan(currentProfile.angkatan || '2026/2027');
     setAsramaKamar(currentProfile.asrama_kamar || currentProfile.kamar_asrama || 'Al-Ghazali 04');
     setHafalanJuz(currentProfile.hafalan_juz ?? 9);
     setJabatan(currentProfile.jabatan || roleMeta.label);
@@ -177,7 +190,9 @@ export const UserProfilePage: React.FC = () => {
     );
     setFotoUrl(
       currentProfile.foto_url ||
-        'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80'
+        (normalizeCanonicalRole(currentProfile.role) === 'santri'
+          ? getDefaultSantriAvatar(currentProfile.kelas)
+          : '/images/avatars/santri-putra.svg')
     );
     setBioJson(
       currentProfile.bio || {
@@ -200,16 +215,16 @@ export const UserProfilePage: React.FC = () => {
     setKelasAmpu(
       currentProfile.kelas_ampu?.length
         ? currentProfile.kelas_ampu
-        : ['VII-A Tahfidz', 'VIII-A Tahfidz']
+        : ['Kelas 7 A', 'Kelas 8 A']
     );
     const rawJadwal = (currentProfile as any).jadwal_mengajar;
     setJadwalMengajar(
       Array.isArray(rawJadwal) && rawJadwal.length > 0
         ? rawJadwal
         : [
-            { hari: 'Senin', jam: '07:30 - 09:30', kelas: 'VIII-A Tahfidz', mapel: 'IPA & Robotika STEM' },
+            { hari: 'Senin', jam: '07:30 - 09:30', kelas: 'Kelas 8 A', mapel: 'IPA & Robotika STEM' },
             { hari: 'Selasa', jam: '05:00 - 06:15', kelas: 'Semua Kelas', mapel: "Halaqah Tahfidzul Qur'an" },
-            { hari: 'Rabu', jam: '09:45 - 11:30', kelas: 'VII-A Tahfidz', mapel: 'Matematika Olimpiade' },
+            { hari: 'Rabu', jam: '09:45 - 11:30', kelas: 'Kelas 7 A', mapel: 'Matematika Olimpiade' },
           ]
     );
     setNamaAyah(currentProfile.wali_info?.nama_ayah || (currentProfile as any).wali_santri || 'H. Abdullah Al-Maknuun');
@@ -230,9 +245,18 @@ export const UserProfilePage: React.FC = () => {
 
     setSaving(true);
 
+    const computedTtl =
+      tempatLahir.trim() && tanggalLahir.trim()
+        ? `${tempatLahir.trim()}, ${tanggalLahir.trim()}`
+        : tempatLahir.trim() || tanggalLahir.trim() || null;
+
     const payload: Record<string, any> = {
       full_name: fullName.trim(),
       nis: currentRole === 'santri' ? nis.trim() : currentProfile.nis,
+      nisn: currentRole === 'santri' ? nis.trim() : currentProfile.nisn,
+      tempat_lahir: currentRole === 'santri' ? tempatLahir.trim() || null : currentProfile.tempat_lahir,
+      tanggal_lahir: currentRole === 'santri' ? tanggalLahir.trim() || null : currentProfile.tanggal_lahir,
+      ttl: currentRole === 'santri' ? computedTtl : currentProfile.ttl,
       nip: currentRole !== 'santri' ? nip.trim() : currentProfile.nip,
       kelas: currentRole === 'santri' ? kelas : currentProfile.kelas,
       angkatan: currentRole === 'santri' ? angkatan : currentProfile.angkatan,
@@ -243,7 +267,11 @@ export const UserProfilePage: React.FC = () => {
       wa_number: waNumber.trim(),
       phone: waNumber.trim(),
       alamat_lengkap: alamatLengkap.trim(),
-      foto_url: fotoUrl.trim(),
+      foto_url: isSafeAvatarUrl(fotoUrl)
+        ? fotoUrl.trim()
+        : currentRole === 'santri'
+        ? getDefaultSantriAvatar(kelas)
+        : '/images/avatars/santri-putra.svg',
       bio: bioJson,
       mapel_ampu: mapelAmpu,
       mapel_diampu: mapelAmpu,
@@ -642,20 +670,30 @@ export const UserProfilePage: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">Nomor Induk Santri (NIS)</label>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      NISN / NIS {!isSuperAdmin ? '(Dikelola Tata Usaha)' : ''}
+                    </label>
                     <input
                       type="text"
                       value={nis}
+                      disabled={!isSuperAdmin}
                       onChange={(e) => setNis(e.target.value)}
-                      className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2.5 text-sm font-semibold"
+                      className={`w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm font-mono font-semibold ${
+                        !isSuperAdmin ? 'bg-stone-100 text-stone-500 cursor-not-allowed' : 'bg-[#FAF8F5]'
+                      }`}
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">Kelas</label>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Kelas {!isSuperAdmin ? '(Dikelola Tata Usaha)' : ''}
+                    </label>
                     <select
                       value={kelas}
+                      disabled={!isSuperAdmin}
                       onChange={(e) => setKelas(e.target.value)}
-                      className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2.5 text-sm font-semibold"
+                      className={`w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm font-semibold ${
+                        !isSuperAdmin ? 'bg-stone-100 text-stone-500 cursor-not-allowed' : 'bg-[#FAF8F5]'
+                      }`}
                     >
                       {KELAS_OPTIONS.map((k) => (
                         <option key={k} value={k}>
@@ -663,6 +701,25 @@ export const UserProfilePage: React.FC = () => {
                         </option>
                       ))}
                     </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Tempat Lahir</label>
+                    <input
+                      type="text"
+                      value={tempatLahir}
+                      onChange={(e) => setTempatLahir(e.target.value)}
+                      placeholder="Gresik"
+                      className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Tanggal Lahir</label>
+                    <input
+                      type="date"
+                      value={/^\d{4}-\d{2}-\d{2}$/.test(tanggalLahir) ? tanggalLahir : ''}
+                      onChange={(e) => setTanggalLahir(e.target.value)}
+                      className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                    />
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-stone-700 mb-1">Angkatan</label>
@@ -682,7 +739,7 @@ export const UserProfilePage: React.FC = () => {
                       className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
                     />
                   </div>
-                  <div>
+                  <div className="sm:col-span-2">
                     <label className="block text-xs font-bold text-stone-700 mb-1">Alamat Rumah Lengkap</label>
                     <input
                       type="text"
@@ -1119,7 +1176,7 @@ export const UserProfilePage: React.FC = () => {
                     onClick={() =>
                       setJadwalMengajar((prev) => [
                         ...prev,
-                        { hari: 'Kamis', jam: '10:00 - 11:30', kelas: 'VIII-A Tahfidz', mapel: mapelAmpu[0] || "Tahfidzul Qur'an" },
+                        { hari: 'Kamis', jam: '10:00 - 11:30', kelas: DEFAULT_ACTIVE_KELAS, mapel: mapelAmpu[0] || "Tahfidzul Qur'an" },
                       ])
                     }
                     className="inline-flex items-center gap-1.5 rounded-xl bg-teal-50 px-3 py-1.5 text-xs font-bold text-[#115E59]"

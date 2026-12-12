@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useGuru } from './GuruContext';
 import { SantriProfile } from '../santri/SantriContext';
+import { DEFAULT_ACTIVE_KELAS, getDefaultSantriAvatar, useMasterKelas } from '../constants/kelas';
 import {
   ResponsiveContainer,
   BarChart,
@@ -25,16 +26,6 @@ import {
   FileSpreadsheet,
   Sparkles,
 } from 'lucide-react';
-
-const KELAS_OPTIONS = [
-  'Semua',
-  'VII-A Tahfidz',
-  'VII-B Sains STEM',
-  'VIII-A Tahfidz',
-  'VIII-B Sains STEM',
-  'IX-A Tahfidz',
-  'IX-B Sains STEM',
-];
 
 const MAPEL_LIST = [
   "Tahfidzul Qur'an",
@@ -63,6 +54,8 @@ function escapeHtml(raw?: string | number | null): string {
 }
 
 export const GuruPerformancePage: React.FC = () => {
+  const masterKelas = useMasterKelas();
+  const KELAS_OPTIONS = useMemo(() => ['Semua', ...masterKelas], [masterKelas]);
   const { kelas } = useParams<{ kelas: string }>();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -79,7 +72,7 @@ export const GuruPerformancePage: React.FC = () => {
     showToast,
   } = useGuru();
 
-  const decodedKelas = decodeURIComponent(kelas || 'VIII-A Tahfidz');
+  const decodedKelas = decodeURIComponent(kelas || DEFAULT_ACTIVE_KELAS);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSantri, setSelectedSantri] = useState<SantriProfile | null>(null);
   const [activeModalTab, setActiveModalTab] = useState<'overview' | 'input-nilai' | 'input-hafalan'>('overview');
@@ -618,18 +611,21 @@ export const GuruPerformancePage: React.FC = () => {
             <div className="p-5 sm:p-6 bg-[#FAF8F5] border-b border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3.5">
                 <img
-                  src={
-                    selectedSantri.foto_url ||
-                    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80'
-                  }
+                  src={selectedSantri.foto_url || getDefaultSantriAvatar(selectedSantri.kelas)}
                   alt={selectedSantri.full_name}
-                  className="w-14 h-14 rounded-2xl object-cover border border-stone-200"
+                  className="w-14 h-14 rounded-2xl object-cover border border-stone-200 bg-emerald-50"
                 />
                 <div>
                   <h2 className="text-lg font-bold text-stone-900">{selectedSantri.full_name}</h2>
                   <p className="text-xs text-stone-500">
-                    NIS: {selectedSantri.nis} • Kelas: {selectedSantri.kelas} • Kamar: {selectedSantri.kamar_asrama}
+                    NISN: {selectedSantri.nisn || selectedSantri.nis || '-'} • {selectedSantri.kelas}
+                    {selectedSantri.ttl ? ` • TTL: ${selectedSantri.ttl}` : ''}
                   </p>
+                  {selectedSantri.alamat_lengkap && (
+                    <p className="text-[11px] text-stone-400 mt-0.5 line-clamp-1">
+                      Alamat: {selectedSantri.alamat_lengkap}
+                    </p>
+                  )}
                   <div className="flex items-center gap-2 mt-1">
                     <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-[#115E59] border border-teal-200">
                       Rata-Rata: {selectedSantriDetail.avg}

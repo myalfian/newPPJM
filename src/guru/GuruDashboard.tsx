@@ -14,6 +14,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { useGuru } from './GuruContext';
+import { DEFAULT_ACTIVE_KELAS, formatKelasLabel } from '../constants/kelas';
 
 export const GuruDashboard: React.FC = () => {
   const {
@@ -177,7 +178,7 @@ export const GuruDashboard: React.FC = () => {
 
         {/* 3. Rata-Rata Nilai Kelas */}
         <Link
-          to="/guru/performance/VIII-A%20Tahfidz"
+          to={`/guru/performance/${encodeURIComponent(DEFAULT_ACTIVE_KELAS)}`}
           className="group bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs hover:border-[#115E59] transition-all flex flex-col justify-between"
         >
           <div className="flex items-start justify-between">
@@ -199,7 +200,7 @@ export const GuruDashboard: React.FC = () => {
 
         {/* 4. Santri dengan Nilai Terbaik Minggu Ini */}
         <Link
-          to="/guru/performance/VIII-A%20Tahfidz"
+          to={`/guru/performance/${encodeURIComponent(DEFAULT_ACTIVE_KELAS)}`}
           className="group bg-white rounded-2xl border border-amber-200/90 p-5 shadow-xs hover:border-amber-500 transition-all flex flex-col justify-between"
         >
           <div className="flex items-start justify-between gap-2">
@@ -218,7 +219,7 @@ export const GuruDashboard: React.FC = () => {
           </div>
           <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
             <span className="text-slate-500 truncate">
-              Kelas {stats.bestSantri?.santri?.kelas || 'VIII-A Tahfidz'}
+              {formatKelasLabel(stats.bestSantri?.santri?.kelas, DEFAULT_ACTIVE_KELAS)}
             </span>
             <ArrowRight className="w-4 h-4 text-amber-600" />
           </div>
@@ -280,7 +281,7 @@ export const GuruDashboard: React.FC = () => {
                         {santri?.full_name || 'Santri SMP Plus JM'}
                       </span>
                       <span className="text-[11px] text-slate-400">
-                        • {santri?.kelas || 'VIII-A Tahfidz'}
+                        • {formatKelasLabel(santri?.kelas, DEFAULT_ACTIVE_KELAS)}
                       </span>
                     </div>
                     <div className="text-xs sm:text-sm font-bold text-[#115E59] truncate">

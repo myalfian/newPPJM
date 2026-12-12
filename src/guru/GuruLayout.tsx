@@ -130,7 +130,7 @@ const GuruShell: React.FC = () => {
           matchView: 'santri',
         },
         {
-          to: '/guru/performance/VIII-A%20Tahfidz',
+          to: '/guru/performance/Kelas%208%20A',
           end: false,
           label: 'Performance Kelas',
           icon: BarChart3,
@@ -479,7 +479,7 @@ const GuruShell: React.FC = () => {
             icon: CheckSquare,
             badge: needGradingCount > 0 ? needGradingCount : undefined,
           },
-          { to: '/guru/performance/VIII-A%20Tahfidz', end: false, label: 'Santri', icon: BarChart3 },
+          { to: '/guru/performance/Kelas%208%20A', end: false, label: 'Santri', icon: BarChart3 },
           { to: '/guru/content', end: false, label: 'Konten', icon: Newspaper },
         ].map((m) => {
           const Icon = m.icon;

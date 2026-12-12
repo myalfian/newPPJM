@@ -23,19 +23,22 @@ import {
   type CanonicalRole,
 } from '../../admin/permissions';
 import { SantriRichViewer as SantriRichTextViewer } from '../../santri/SantriTipTap';
+import { useAuth } from '../../hooks/useAuth';
+import { formatKelasLabel, getDefaultSantriAvatar, isSafeAvatarUrl } from '../../constants/kelas';
 import type { DynamicProfileRecord } from '../../admin/UsersPage';
 
 const db = supabase as any;
 
 export const PublicProfileViewPage: React.FC = () => {
   const { role: paramRole, id: paramId } = useParams<{ role: string; id: string }>();
+  const { user, profile: authProfile, isSuperAdmin } = useAuth();
   const [targetProfile, setTargetProfile] = useState<DynamicProfileRecord | null>(null);
   const [performanceRows, setPerformanceRows] = useState<any[]>([]);
   const [hafalanRows, setHafalanRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Viewer perspective mode to demonstrate permission scoping (Guru viewing Santri vs Public vs Owner/Super Admin)
-  const [viewerMode, setViewerMode] = useState<'guru' | 'super_admin' | 'public'>('guru');
+  // Viewer perspective preview mode (strictly restricted to super_admin; never grants privilege escalation)
+  const [viewerMode, setViewerMode] = useState<'guru' | 'super_admin' | 'public'>('public');
 
   useEffect(() => {
     const load = async () => {
@@ -79,8 +82,28 @@ export const PublicProfileViewPage: React.FC = () => {
 
   const meta = useMemo(() => getRoleMeta(targetCanonicalRole), [targetCanonicalRole]);
 
-  const canSeeSensitiveData = viewerMode === 'super_admin';
-  const canSeeAcademicDetails = viewerMode === 'guru' || viewerMode === 'super_admin';
+  const actualRole = normalizeCanonicalRole(authProfile?.role);
+  const isOwner = Boolean(user?.id && targetProfile?.id && user.id === targetProfile.id);
+  const isAdminLeader = isSuperAdmin || actualRole === 'kepsek' || actualRole === 'yayasan';
+  const isStaffMember =
+    isAdminLeader ||
+    actualRole === 'guru' ||
+    actualRole === 'musyrif' ||
+    actualRole === 'ppdb' ||
+    actualRole === 'keuangan' ||
+    actualRole === 'humas';
+
+  // Effective permission strictly enforces authenticated session role (super_admin may downgrade preview only)
+  const effectiveMode: 'guru' | 'super_admin' | 'public' = isSuperAdmin
+    ? viewerMode
+    : isOwner || isAdminLeader
+      ? 'super_admin'
+      : isStaffMember
+        ? 'guru'
+        : 'public';
+
+  const canSeeSensitiveData = effectiveMode === 'super_admin';
+  const canSeeAcademicDetails = effectiveMode === 'guru' || effectiveMode === 'super_admin';
 
   const avgScore = useMemo(() => {
     if (performanceRows.length === 0) return 91;
@@ -141,30 +164,32 @@ export const PublicProfileViewPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-bold text-stone-400 mr-1 flex items-center gap-1">
-              <Eye className="h-3.5 w-3.5 text-[#115E59]" />
-              Dilihat Sebagai:
-            </span>
-            {[
-              { id: 'guru', label: 'Guru (Read-Only Akademik)' },
-              { id: 'public', label: 'Publik (Terbatas)' },
-              { id: 'super_admin', label: 'Owner / Super Admin' },
-            ].map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setViewerMode(m.id as any)}
-                className={`rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition ${
-                  viewerMode === m.id
-                    ? 'bg-[#115E59] text-white'
-                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
+          {isSuperAdmin && (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[11px] font-bold text-stone-400 mr-1 flex items-center gap-1">
+                <Eye className="h-3.5 w-3.5 text-[#115E59]" />
+                Simulasi (Super Admin):
+              </span>
+              {[
+                { id: 'guru', label: 'Guru (Read-Only Akademik)' },
+                { id: 'public', label: 'Publik (Terbatas)' },
+                { id: 'super_admin', label: 'Owner / Super Admin' },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setViewerMode(m.id as 'guru' | 'super_admin' | 'public')}
+                  className={`rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition ${
+                    viewerMode === m.id
+                      ? 'bg-[#115E59] text-white'
+                      : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Main Profile Card */}
@@ -182,11 +207,14 @@ export const PublicProfileViewPage: React.FC = () => {
               <div className="flex flex-col sm:flex-row sm:items-end gap-4">
                 <img
                   src={
-                    targetProfile.foto_url ||
-                    'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80'
+                    isSafeAvatarUrl(targetProfile.foto_url)
+                      ? targetProfile.foto_url!
+                      : targetCanonicalRole === 'santri'
+                      ? getDefaultSantriAvatar(targetProfile.kelas)
+                      : '/images/avatars/santri-putra.svg'
                   }
                   alt={targetProfile.full_name}
-                  className="h-24 w-24 sm:h-28 sm:w-28 rounded-2xl object-cover border-4 border-white shadow-md bg-white"
+                  className="h-24 w-24 sm:h-28 sm:w-28 rounded-2xl object-cover border-4 border-white shadow-md bg-emerald-50"
                 />
                 <div className="pt-2 sm:pt-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -197,9 +225,11 @@ export const PublicProfileViewPage: React.FC = () => {
                       {meta.label}
                     </span>
                     {targetCanonicalRole === 'santri' ? (
-                      <span className="text-xs font-bold text-stone-500">
-                        NIS: {targetProfile.nis || '202608001'}
-                      </span>
+                      canSeeSensitiveData ? (
+                        <span className="text-xs font-bold text-stone-500">
+                          NISN: {targetProfile.nisn || targetProfile.nis || '-'}
+                        </span>
+                      ) : null
                     ) : (
                       <span className="text-xs font-bold text-stone-500">
                         NIP: {targetProfile.nip || '-'}
@@ -211,7 +241,7 @@ export const PublicProfileViewPage: React.FC = () => {
                   </h1>
                   <p className="text-xs sm:text-sm text-stone-500">
                     {targetCanonicalRole === 'santri'
-                      ? `Santri Kelas ${targetProfile.kelas || 'VIII-A Tahfidz'} • Angkatan ${
+                      ? `Santri ${formatKelasLabel(targetProfile.kelas)} • Angkatan ${
                           targetProfile.angkatan || '2025/2026'
                         }`
                       : targetProfile.jabatan || meta.label}
@@ -249,11 +279,25 @@ export const PublicProfileViewPage: React.FC = () => {
                       Kelas & Kamar Asrama
                     </span>
                     <p className="text-base font-extrabold text-stone-900 mt-1">
-                      {targetProfile.kelas || 'VIII-A Tahfidz'}
+                      {formatKelasLabel(targetProfile.kelas)}
                     </p>
-                    <p className="text-xs text-stone-500">
-                      Kamar: {targetProfile.asrama_kamar || targetProfile.kamar_asrama || 'Al-Ghazali 04'}
-                    </p>
+                    {canSeeSensitiveData ? (
+                      <>
+                        <p className="text-xs text-stone-500">
+                          NISN: {targetProfile.nisn || targetProfile.nis || '-'}
+                          {targetProfile.ttl ? ` • TTL: ${targetProfile.ttl}` : ''}
+                        </p>
+                        {targetProfile.alamat_lengkap && (
+                          <p className="text-[11px] text-stone-400 mt-0.5 line-clamp-2">
+                            {targetProfile.alamat_lengkap}
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <p className="text-xs text-stone-400">
+                        Detail biodata santri dilindungi privasi.
+                      </p>
+                    )}
                   </div>
 
                   <div className="rounded-2xl border border-stone-200/80 p-4 bg-white">

@@ -38,6 +38,8 @@ import {
 } from '../../lib/authModal';
 
 const INTERNAL_EMAIL_DOMAIN = 'jm.internal';
+const SANTRI_EMAIL_DOMAIN = 'santri.ppjm.sch.id';
+const SCHOOL_EMAIL_DOMAIN = 'ppjauharulmaknuun.sch.id';
 const MAX_ATTEMPTS = 5;
 const COOLDOWN_SECONDS = 30;
 
@@ -154,18 +156,37 @@ const LoginForm: React.FC<LoginFormProps> = ({ expected, redirectTo, onToast, on
     setError('');
 
     const raw = identifier.trim();
-    const email = raw.includes('@') ? raw : `${raw.toLowerCase()}@${INTERNAL_EMAIL_DOMAIN}`;
+    const clean = raw.toLowerCase();
+    const looksLikeSantriId = /^(?:\d{8,12}|temp\d{3})$/i.test(clean);
+    const candidateEmails = raw.includes('@')
+      ? [clean]
+      : expected === 'santri' || looksLikeSantriId
+      ? [`${clean}@${SANTRI_EMAIL_DOMAIN}`, `${clean}@${INTERNAL_EMAIL_DOMAIN}`, `${clean}@${SCHOOL_EMAIL_DOMAIN}`]
+      : [`${clean}@${INTERNAL_EMAIL_DOMAIN}`, `${clean}@${SANTRI_EMAIL_DOMAIN}`, `${clean}@${SCHOOL_EMAIL_DOMAIN}`];
 
-    const { data, error: authErr } = await supabase.auth.signInWithPassword({ email, password });
+    let signedInUser: any = null;
+    let lastAuthErr: any = null;
+    for (const candidateEmail of candidateEmails) {
+      const { data, error: authErr } = await supabase.auth.signInWithPassword({
+        email: candidateEmail,
+        password,
+      });
+      if (!authErr && data.user) {
+        signedInUser = data.user;
+        lastAuthErr = null;
+        break;
+      }
+      lastAuthErr = authErr;
+    }
 
-    if (authErr || !data.user) {
+    if (lastAuthErr || !signedInUser) {
       const next = attempts + 1;
       setAttempts(next);
       if (next >= MAX_ATTEMPTS) {
         setCooldown(COOLDOWN_SECONDS);
         setAttempts(0);
       }
-      setError('Username, email, atau kata sandi tidak cocok.');
+      setError('NISN, username, email, atau kata sandi tidak cocok.');
       onToast({ kind: 'error', text: 'Login gagal. Anda tetap berada di sesi Guest.' });
       setBusy(false);
       return;
@@ -174,7 +195,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ expected, redirectTo, onToast, on
     const { data: prof } = await (supabase as any)
       .from('profiles')
       .select('role, status_aktif, full_name')
-      .eq('id', data.user.id)
+      .eq('id', signedInUser.id)
       .maybeSingle();
 
     if (prof && prof.status_aktif === false) {
@@ -208,7 +229,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ expected, redirectTo, onToast, on
     <form onSubmit={submit} className="space-y-4" noValidate>
       <div>
         <label htmlFor="auth-identifier" className="block text-xs font-bold text-slate-700 mb-1.5">
-          Nomor WhatsApp / Email / Username
+          NISN / Username / Email / WhatsApp
         </label>
         <div className="relative">
           <input
@@ -222,7 +243,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ expected, redirectTo, onToast, on
             spellCheck={false}
             disabled={busy || locked}
             className={`${inputCls} ${idValidationError ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
-            placeholder="mis. 081234567890 atau nama@email.com"
+            placeholder="mis. 134358539, temp001, atau nama@email.com"
           />
         </div>
         {idValidationError && (

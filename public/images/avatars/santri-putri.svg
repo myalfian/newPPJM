@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="Avatar Santri Putri">
+  <defs>
+    <linearGradient id="bg-putri" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F4C45" />
+      <stop offset="55%" stop-color="#115E59" />
+      <stop offset="100%" stop-color="#1D6F63" />
+    </linearGradient>
+    <linearGradient id="hijab" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FAF8F5" />
+      <stop offset="100%" stop-color="#E2EFEA" />
+    </linearGradient>
+  </defs>
+  <rect width="240" height="240" rx="120" fill="url(#bg-putri)" />
+  <circle cx="120" cy="120" r="112" fill="none" stroke="#F0C24B" stroke-opacity="0.35" stroke-width="2" />
+  <!-- Hijab Drape & Shoulders -->
+  <path d="M40 236 C44 176 62 142 74 106 C80 68 98 54 120 54 C142 54 160 68 166 106 C178 142 196 176 200 236 Z" fill="url(#hijab)" />
+  <!-- Subtle Hijab Trim -->
+  <path d="M62 178 Q120 206 178 178" fill="none" stroke="#115E59" stroke-opacity="0.22" stroke-width="3" stroke-linecap="round" />
+  <!-- Face Opening -->
+  <ellipse cx="120" cy="109" rx="35" ry="39" fill="#F4D3B5" />
+  <!-- Inner Ciput Band -->
+  <path d="M87 95 C96 76 144 76 153 95 C140 84 100 84 87 95 Z" fill="#115E59" />
+  <!-- Gentle Smile & Eyes -->
+  <circle cx="107" cy="108" r="3.4" fill="#1E293B" />
+  <circle cx="133" cy="108" r="3.4" fill="#1E293B" />
+  <path d="M109 124 Q120 133 131 124" fill="none" stroke="#8C5A3C" stroke-width="3" stroke-linecap="round" />
+  <!-- Gold Pin Accent -->
+  <circle cx="120" cy="156" r="4.5" fill="#F0C24B" stroke="#115E59" stroke-width="1.5" />
+</svg>

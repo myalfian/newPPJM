@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="Avatar Santri Putra">
+  <defs>
+    <linearGradient id="bg-putra" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0D3B34" />
+      <stop offset="55%" stop-color="#115E59" />
+      <stop offset="100%" stop-color="#1E3A5F" />
+    </linearGradient>
+    <linearGradient id="koko" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#E6F2EE" />
+    </linearGradient>
+  </defs>
+  <rect width="240" height="240" rx="120" fill="url(#bg-putra)" />
+  <circle cx="120" cy="120" r="112" fill="none" stroke="#F0C24B" stroke-opacity="0.32" stroke-width="2" />
+  <!-- Shoulders / Baju Koko -->
+  <path d="M40 236 C44 182 76 164 120 164 C164 164 196 182 200 236 Z" fill="url(#koko)" />
+  <path d="M104 164 L120 186 L136 164 Z" fill="#115E59" />
+  <line x1="120" y1="184" x2="120" y2="230" stroke="#0F5132" stroke-opacity="0.25" stroke-width="3" stroke-linecap="round" />
+  <!-- Neck -->
+  <rect x="106" y="138" width="28" height="32" rx="12" fill="#E8C2A0" />
+  <!-- Face -->
+  <circle cx="120" cy="108" r="42" fill="#F2CEAE" />
+  <!-- Ears -->
+  <circle cx="77" cy="110" r="8" fill="#E8C2A0" />
+  <circle cx="163" cy="110" r="8" fill="#E8C2A0" />
+  <!-- Peci / Songkok Hitam Pesantren -->
+  <path d="M76 92 C78 62 94 52 120 52 C146 52 162 62 164 92 C148 86 92 86 76 92 Z" fill="#0F172A" />
+  <path d="M78 88 C98 83 142 83 162 88" fill="none" stroke="#F0C24B" stroke-opacity="0.65" stroke-width="2.5" />
+  <!-- Gentle Smile & Eyes -->
+  <circle cx="105" cy="107" r="3.6" fill="#1E293B" />
+  <circle cx="135" cy="107" r="3.6" fill="#1E293B" />
+  <path d="M108 124 Q120 134 132 124" fill="none" stroke="#8C5A3C" stroke-width="3.2" stroke-linecap="round" />
+</svg>

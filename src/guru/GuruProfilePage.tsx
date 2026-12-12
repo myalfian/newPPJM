@@ -65,7 +65,7 @@ export const GuruProfilePage: React.FC = () => {
       {
         hari: 'Senin',
         jam: '07:30 - 09:00',
-        kelas: 'VIII-A Tahfidz',
+        kelas: 'Kelas 8 A',
         mapel: mapelDiampu[0] || 'IPA & Robotika STEM',
       },
     ]);

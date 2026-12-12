@@ -164,10 +164,10 @@ const DEFAULT_GURU_PROFILE: GuruProfile = {
   pendidikan: 'S1 Teknik & Magister Pendidikan Islam',
   mapel_diampu: ['IPA & Robotika STEM', "Tahfidzul Qur'an", 'Matematika Olimpiade', 'Fiqih Madrasah Diniyah'],
   jadwal_mengajar: [
-    { hari: 'Senin', jam: '07:30 - 09:30', kelas: 'VIII-A Tahfidz', mapel: 'IPA & Robotika STEM' },
+    { hari: 'Senin', jam: '07:30 - 09:30', kelas: 'Kelas 8 A', mapel: 'IPA & Robotika STEM' },
     { hari: 'Selasa', jam: '05:00 - 06:15', kelas: 'Semua Kelas', mapel: "Halaqah Tahfidzul Qur'an" },
-    { hari: 'Rabu', jam: '09:45 - 11:30', kelas: 'VII-A Tahfidz', mapel: 'Matematika Olimpiade' },
-    { hari: 'Kamis', jam: '15:30 - 17:00', kelas: 'VIII-A Tahfidz', mapel: 'Fiqih Madrasah Diniyah' },
+    { hari: 'Rabu', jam: '09:45 - 11:30', kelas: 'Kelas 7 A', mapel: 'Matematika Olimpiade' },
+    { hari: 'Kamis', jam: '15:30 - 17:00', kelas: 'Kelas 8 A', mapel: 'Fiqih Madrasah Diniyah' },
   ],
   foto_url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
   bio: {
@@ -194,7 +194,7 @@ const SUPPLEMENTAL_SANTRI_ROSTER: SantriProfile[] = [
     full_name: 'Ahmad Zaki Al-Maknuuni',
     email: 'santri@ppjauharulmaknuun.sch.id',
     nis: '70045189-089',
-    kelas: 'VIII-A Tahfidz',
+    kelas: 'Kelas 8 A',
     angkatan: '2025',
     kamar_asrama: 'Al-Ghazali 03',
     wali_santri: "H. Muhammad Syafi'i",
@@ -209,7 +209,7 @@ const SUPPLEMENTAL_SANTRI_ROSTER: SantriProfile[] = [
     full_name: 'Muhammad Dhafa Al Adly',
     email: 'dhafa.santri@ppjauharulmaknuun.sch.id',
     nis: '70045189-090',
-    kelas: 'VIII-A Tahfidz',
+    kelas: 'Kelas 8 A',
     angkatan: '2025',
     kamar_asrama: 'Al-Ghazali 01',
     wali_santri: 'H. Lukman Hakim',
@@ -224,7 +224,7 @@ const SUPPLEMENTAL_SANTRI_ROSTER: SantriProfile[] = [
     full_name: 'Muhammad Yazid Bustomi',
     email: 'yazid.santri@ppjauharulmaknuun.sch.id',
     nis: '70045189-091',
-    kelas: 'IX-A Tahfidz',
+    kelas: 'Kelas 9 A',
     angkatan: '2024',
     kamar_asrama: 'Imam Syafi’i 01',
     wali_santri: 'H. Bustomi Arifin',
@@ -239,7 +239,7 @@ const SUPPLEMENTAL_SANTRI_ROSTER: SantriProfile[] = [
     full_name: 'Aisyah Humaira Az-Zahra',
     email: 'aisyah.santri@ppjauharulmaknuun.sch.id',
     nis: '70045189-092',
-    kelas: 'VII-A Tahfidz',
+    kelas: 'Kelas 7 A',
     angkatan: '2026',
     kamar_asrama: 'Rabi’ah Al-Adawiyah 01 (Putri)',
     wali_santri: 'Hj. Siti Aminah',
@@ -254,7 +254,7 @@ const SUPPLEMENTAL_SANTRI_ROSTER: SantriProfile[] = [
     full_name: 'Nabila Khairunnisa Al-Maknuun',
     email: 'nabila.santri@ppjauharulmaknuun.sch.id',
     nis: '70045189-093',
-    kelas: 'VIII-B Sains STEM',
+    kelas: 'Kelas 8 B',
     angkatan: '2025',
     kamar_asrama: 'Khadijah Al-Kubra 02 (Putri)',
     wali_santri: 'H. Fathurrahman',
@@ -319,7 +319,7 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [profRes, allProfilesRes, tugasRes, subRes, perfRes, hafRes, beritaRes] =
       await Promise.all([
         (supabase as any).from('profiles').select('*').eq('id', uid).maybeSingle(),
-        (supabase as any).from('profiles').select('*').eq('role', 'santri').order('full_name', { ascending: true }),
+        (supabase as any).from('profiles').select('*').eq('role', 'santri').neq('status_aktif', false).order('full_name', { ascending: true }),
         (supabase as any).from('tugas').select('*').order('created_at', { ascending: false }),
         (supabase as any).from('tugas_submission').select('*').order('updated_at', { ascending: false }),
         (supabase as any).from('performance').select('*').order('created_at', { ascending: false }),
@@ -351,13 +351,14 @@ export const GuruProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     if (allProfilesRes.data) {
-      const dbSantri = allProfilesRes.data as SantriProfile[];
-      const mergedMap = new Map<string, SantriProfile>();
-      dbSantri.forEach((s) => mergedMap.set(s.id, s));
-      SUPPLEMENTAL_SANTRI_ROSTER.forEach((s) => {
-        if (!mergedMap.has(s.id)) mergedMap.set(s.id, s);
-      });
-      setSantriList(Array.from(mergedMap.values()));
+      const dbSantri = (allProfilesRes.data as SantriProfile[]).filter(
+        (s: any) => s.status_aktif !== false
+      );
+      if (dbSantri.length > 0) {
+        setSantriList(dbSantri);
+      } else {
+        setSantriList(SUPPLEMENTAL_SANTRI_ROSTER);
+      }
     }
 
     if (tugasRes.data) {

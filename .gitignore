@@ -29,3 +29,6 @@ dist
 .agents/
 .kilo/
 skills-lock.json
+
+# Local student PII / bulk credential seed scripts (never commit to GitHub)
+supabase/migrations/*_import_siswa_*.sql

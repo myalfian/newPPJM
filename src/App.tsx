@@ -172,6 +172,9 @@ const SantriProfilePage = lazy(() => import('./santri/SantriProfilePage').then(m
 const SantriTugasListPage = lazy(() => import('./santri/SantriTugasListPage').then(m => ({ default: m.SantriTugasListPage })));
 const SantriTugasDetailPage = lazy(() => import('./santri/SantriTugasDetailPage').then(m => ({ default: m.SantriTugasDetailPage })));
 const SantriPerformancePage = lazy(() => import('./santri/SantriPerformancePage').then(m => ({ default: m.SantriPerformancePage })));
+const SantriProjectPage = lazy(() => import('./santri/SantriProjectPage').then(m => ({ default: m.SantriProjectPage })));
+const SantriProjectPresentationPage = lazy(() => import('./santri/SantriProjectPresentationPage').then(m => ({ default: m.SantriProjectPresentationPage })));
+const PrintSlidesPage = lazy(() => import('./santri/PrintSlidesPage').then(m => ({ default: m.PrintSlidesPage })));
 
 const GuruLayout = lazy(() => import('./guru/GuruLayout').then(m => ({ default: m.GuruLayout })));
 const GuruDashboard = lazy(() => import('./guru/GuruDashboard').then(m => ({ default: m.GuruDashboard })));
@@ -274,12 +277,17 @@ export const App: React.FC = () => {
 
           {/* Protected areas: guests are redirected to /login?redirect=...#login-section */}
           <Route element={<RouteGuard />}>
+          {/* Mode Presentasi Fullscreen & Cetak PDF Santri (tanpa sidebar/navbar/chrome) */}
+          <Route path="/santri/project/:id/presentasi" element={<SantriProjectPresentationPage />} />
+          <Route path="/santri/project/:id/print" element={<PrintSlidesPage />} />
+
           {/* Portal Santri (/santri) */}
           <Route path="/santri" element={<SantriLayout />}>
             <Route index element={<SantriDashboard />} />
             <Route path="profile" element={<SantriProfilePage />} />
             <Route path="tugas" element={<SantriTugasListPage />} />
             <Route path="tugas/:id" element={<SantriTugasDetailPage />} />
+            <Route path="project" element={<SantriProjectPage />} />
             <Route path="performance" element={<SantriPerformancePage />} />
           </Route>
 
@@ -291,7 +299,7 @@ export const App: React.FC = () => {
             <Route path="tugas/create" element={<GuruTugasFormPage />} />
             <Route path="tugas/:id/edit" element={<GuruTugasFormPage />} />
             <Route path="tugas/:id/submissions" element={<GuruSubmissionsPage />} />
-            <Route path="performance" element={<Navigate to="/guru/performance/VIII-A%20Tahfidz" replace />} />
+            <Route path="performance" element={<Navigate to="/guru/performance/Kelas%208%20A" replace />} />
             <Route path="performance/:kelas" element={<GuruPerformancePage />} />
             <Route path="content" element={<GuruContentPage />} />
           </Route>

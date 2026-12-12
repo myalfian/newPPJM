@@ -272,7 +272,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, userName }) =>
         className="sticky top-0 z-40 w-full bg-white/90 backdrop-blur-xl border-b border-slate-200/80 shadow-[0_4px_25px_rgba(0,0,0,0.03)] transition-all duration-300"
       >
         <div className="w-full max-w-[1536px] mx-auto px-2 xs:px-3 sm:px-5 lg:px-6 xl:px-8">
-          <div className="flex items-center justify-between gap-1.5 xs:gap-2 sm:gap-3 lg:gap-5 xl:gap-7 2xl:gap-9 py-1 xs:py-1.5 sm:py-2 min-h-[56px] xs:min-h-[62px] sm:min-h-[72px] lg:min-h-[80px]">
+          <div className="flex items-center justify-between gap-1.5 xs:gap-2 sm:gap-3 lg:gap-3 xl:gap-4 2xl:gap-6 py-1 xs:py-1.5 sm:py-2 min-h-[56px] xs:min-h-[62px] sm:min-h-[72px] lg:min-h-[80px]">
 
             {/* Brand Logo & Title */}
             <Link
@@ -325,10 +325,13 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, userName }) =>
 
 
             {/* Desktop Navigation: Synchronized with Mobile Viewport (9 Pillars Equal Width - Agenda excluded on Desktop) */}
-            <div className="relative hidden lg:block" onMouseLeave={() => setHoveredTab(null)}>
+            <div
+              className="relative hidden lg:block flex-1 min-w-0 max-w-[720px] xl:max-w-[820px] 2xl:max-w-[960px]"
+              onMouseLeave={() => setHoveredTab(null)}
+            >
               <nav
                 style={{ gridTemplateColumns: `repeat(${desktopNavTabs.length}, minmax(0, 1fr))` }}
-                className="grid items-center h-[56px] xl:h-[60px] p-1 rounded-2xl bg-slate-100/90 backdrop-blur-xl border border-slate-200/80 shadow-[inset_0_1px_2px_rgba(0,0,0,0.05),0_2px_10px_rgba(0,0,0,0.03)] relative gap-1 shrink-0 w-[780px] xl:w-[920px] 2xl:w-[1020px]"
+                className="grid items-center h-[56px] xl:h-[60px] p-1 rounded-2xl bg-slate-100/90 backdrop-blur-xl border border-slate-200/80 shadow-[inset_0_1px_2px_rgba(0,0,0,0.05),0_2px_10px_rgba(0,0,0,0.03)] relative gap-1 w-full"
               >
                 {desktopNavTabs.map((tab: NavTabItem) => {
                   const TabIcon = tab.icon;

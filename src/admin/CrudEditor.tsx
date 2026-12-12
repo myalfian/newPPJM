@@ -20,6 +20,7 @@ import { crudByKey, type CrudSection, type Field } from './sections';
 import { getFieldGuide } from './adminFieldGuides';
 import { convertImageToWebP, formatBytes } from '../lib/webpConverter';
 import { invalidateCache } from '../lib/queryCache';
+import { invalidateMasterKelasCache } from '../constants/kelas';
 import { CardImageSlider } from '../components/common/CardImageSlider';
 
 type Row = Record<string, unknown> & { id: string };
@@ -953,6 +954,7 @@ const Editor: React.FC<{ sec: CrudSection }> = ({ sec }) => {
   const refreshCaches = () => {
     if (sec.table === 'galeri_foto') invalidateCache('gallery_photo_activities_v2');
     if (sec.table === 'galeri_videos') invalidateCache('gallery_video_activities_v2');
+    if (sec.table === 'master_kelas') invalidateMasterKelasCache();
     if (sec.table === 'info_terkini') {
       invalidateCache('navbar-info-terkini-ticker');
       if (typeof window !== 'undefined') {

@@ -16,6 +16,7 @@ import {
 import { useGuru } from './GuruContext';
 import { GuruTipTapEditor } from './GuruTipTap';
 import { parseRichJsonb } from '../santri/SantriTipTap';
+import { DEFAULT_ACTIVE_KELAS, useMasterKelas } from '../constants/kelas';
 
 const MAPEL_OPTIONS = [
   "Tahfidzul Qur'an",
@@ -28,17 +29,9 @@ const MAPEL_OPTIONS = [
   'Adab & Akhlak Pesantren',
 ];
 
-const KELAS_CHOICES = [
-  'Semua Kelas',
-  'VII-A Tahfidz',
-  'VII-B Sains STEM',
-  'VIII-A Tahfidz',
-  'VIII-B Sains STEM',
-  'IX-A Tahfidz',
-  'IX-B Sains STEM',
-];
-
 export const GuruTugasFormPage: React.FC = () => {
+  const masterKelas = useMasterKelas();
+  const KELAS_CHOICES = ['Semua Kelas', ...masterKelas];
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const {
@@ -61,7 +54,7 @@ export const GuruTugasFormPage: React.FC = () => {
   );
   const [kelasTargets, setKelasTargets] = useState<string[]>(
     existingTugas?.kelas_targets ||
-      (existingTugas?.kelas_target ? [existingTugas.kelas_target] : ['VIII-A Tahfidz'])
+      (existingTugas?.kelas_target ? [existingTugas.kelas_target] : [DEFAULT_ACTIVE_KELAS])
   );
   const [deadline, setDeadline] = useState(() => {
     if (existingTugas?.deadline) {
@@ -91,7 +84,7 @@ export const GuruTugasFormPage: React.FC = () => {
       setTipe(existingTugas.tipe);
       setKelasTargets(
         existingTugas.kelas_targets ||
-          (existingTugas.kelas_target ? [existingTugas.kelas_target] : ['VIII-A Tahfidz'])
+          (existingTugas.kelas_target ? [existingTugas.kelas_target] : [DEFAULT_ACTIVE_KELAS])
       );
       setDeadline(new Date(existingTugas.deadline).toISOString().slice(0, 16));
       setDeskripsiJson(parseRichJsonb(existingTugas.deskripsi));
@@ -108,7 +101,7 @@ export const GuruTugasFormPage: React.FC = () => {
       const cleaned = prev.filter((item) => item !== 'Semua Kelas');
       if (cleaned.includes(k)) {
         const next = cleaned.filter((item) => item !== k);
-        return next.length > 0 ? next : ['VIII-A Tahfidz'];
+        return next.length > 0 ? next : [DEFAULT_ACTIVE_KELAS];
       }
       return [...cleaned, k];
     });

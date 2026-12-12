@@ -90,7 +90,16 @@ export const GALERI_LOCATION_OPTIONS = [
   'Halaman Beranda (Home)',
 ];
 
-export const KELAS_OPTIONS = ['7A', '7B', '8A', '8B', '9A', '9B', 'Semua Kelas'];
+export const KELAS_OPTIONS = [
+  'Kelas 7 A',
+  'Kelas 7 B',
+  'Kelas 8 A',
+  'Kelas 8 B',
+  'Kelas 9 A',
+  'Kelas 9 B',
+  'Kelas Temporary',
+  'Semua Kelas',
+];
 
 export const JABATAN_OPTIONS = [
   'Kepala Sekolah',
@@ -216,8 +225,8 @@ export const CRUD_SECTIONS: CrudSection[] = [
     key: 'kelas', table: 'master_kelas', label: 'Data Kelas', group: 'Pengaturan', icon: LayoutDashboard,
     titleField: 'nama_kelas', activeField: 'is_active', sort: { col: 'nama_kelas', asc: true },
     fields: [
-      { key: 'nama_kelas', label: 'Nama Kelas', kind: 'text', required: true, placeholder: 'Mis: Kelas 7A' },
-      { key: 'tingkat', label: 'Tingkat', kind: 'select', options: ['7', '8', '9'], required: true },
+      { key: 'nama_kelas', label: 'Nama Kelas', kind: 'text', required: true, placeholder: 'Mis: Kelas 7 A' },
+      { key: 'tingkat', label: 'Tingkat', kind: 'select', options: ['7', '8', '9', 'Temporary'], required: true },
       { key: 'keterangan', label: 'Keterangan', kind: 'textarea', placeholder: 'Tulis keterangan tambahan…' },
       { key: 'is_active', label: 'Aktif', kind: 'bool', defaultValue: true },
     ],
@@ -640,8 +649,8 @@ export const CRUD_SECTIONS: CrudSection[] = [
     key: 'master_data', table: 'master_kelas', label: 'Data Tabel Master', group: 'Manajemen', icon: LayoutDashboard,
     titleField: 'nama_kelas', subtitleField: 'tingkat', badgeField: 'is_active', activeField: 'is_active', sort: { col: 'nama_kelas', asc: true },
     fields: [
-      { key: 'nama_kelas', label: 'Nama Kelas', kind: 'text', required: true, placeholder: 'Mis: Kelas 7A' },
-      { key: 'tingkat', label: 'Tingkat', kind: 'select', options: ['7', '8', '9'], required: true },
+      { key: 'nama_kelas', label: 'Nama Kelas', kind: 'text', required: true, placeholder: 'Mis: Kelas 7 A' },
+      { key: 'tingkat', label: 'Tingkat', kind: 'select', options: ['7', '8', '9', 'Temporary'], required: true },
       { key: 'keterangan', label: 'Keterangan', kind: 'textarea', placeholder: 'Tulis keterangan tambahan…' },
       { key: 'is_active', label: 'Aktif', kind: 'bool', defaultValue: true },
     ],

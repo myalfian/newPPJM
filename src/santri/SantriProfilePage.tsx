@@ -10,18 +10,21 @@ import {
   CheckCircle2,
   Loader2,
   ShieldCheck,
+  KeyRound,
+  Eye,
+  EyeOff,
+  Lock,
 } from 'lucide-react';
 import { useSantri } from './SantriContext';
 import { SantriTipTapEditor, parseRichJsonb } from './SantriTipTap';
-
-const KELAS_OPTIONS = [
-  'VII-A Tahfidz',
-  'VII-B Sains STEM',
-  'VIII-A Tahfidz',
-  'VIII-B Sains STEM',
-  'IX-A Tahfidz',
-  'IX-B Sains STEM',
-];
+import {
+  DEFAULT_SANTRI_KELAS,
+  getDefaultSantriAvatar,
+  isSafeAvatarUrl,
+  useMasterKelas,
+} from '../constants/kelas';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { useAuth } from '../hooks/useAuth';
 
 const KAMAR_OPTIONS = [
   'Al-Ghazali 01',
@@ -34,11 +37,29 @@ const KAMAR_OPTIONS = [
 ];
 
 export const SantriProfilePage: React.FC = () => {
-  const { profile, updateSantriProfile, uploadSantriFile, loading } = useSantri();
+  const KELAS_OPTIONS = useMasterKelas();
+  const { profile, updateSantriProfile, uploadSantriFile, showToast, loading } = useSantri();
+  const { user, profile: authProfile, updateProfile: updateAuthProfile } = useAuth();
+
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [updatingPw, setUpdatingPw] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwSuccess, setPwSuccess] = useState<string | null>(null);
 
   const [fullName, setFullName] = useState(profile.full_name || '');
-  const [nis, setNis] = useState(profile.nis || '');
-  const [kelas, setKelas] = useState(profile.kelas || 'VIII-A Tahfidz');
+  const [nis, setNis] = useState(profile.nisn || profile.nis || '');
+  const [tempatLahir, setTempatLahir] = useState(
+    profile.tempat_lahir || (profile.ttl ? profile.ttl.split(',')[0]?.trim() : '') || ''
+  );
+  const [tanggalLahir, setTanggalLahir] = useState(
+    profile.tanggal_lahir ||
+      (profile.ttl && profile.ttl.includes(',') ? profile.ttl.split(',').slice(1).join(',').trim() : '') ||
+      ''
+  );
+  const [alamatLengkap, setAlamatLengkap] = useState(profile.alamat_lengkap || '');
+  const [kelas, setKelas] = useState(profile.kelas || DEFAULT_SANTRI_KELAS);
   const [angkatan, setAngkatan] = useState(profile.angkatan || '2025');
   const [kamarAsrama, setKamarAsrama] = useState(profile.kamar_asrama || 'Al-Ghazali 03');
   const [waliSantri, setWaliSantri] = useState(profile.wali_santri || '');
@@ -53,8 +74,17 @@ export const SantriProfilePage: React.FC = () => {
 
   useEffect(() => {
     setFullName(profile.full_name || '');
-    setNis(profile.nis || '');
-    setKelas(profile.kelas || 'VIII-A Tahfidz');
+    setNis(profile.nisn || profile.nis || '');
+    setTempatLahir(
+      profile.tempat_lahir || (profile.ttl ? profile.ttl.split(',')[0]?.trim() : '') || ''
+    );
+    setTanggalLahir(
+      profile.tanggal_lahir ||
+        (profile.ttl && profile.ttl.includes(',') ? profile.ttl.split(',').slice(1).join(',').trim() : '') ||
+        ''
+    );
+    setAlamatLengkap(profile.alamat_lengkap || '');
+    setKelas(profile.kelas || DEFAULT_SANTRI_KELAS);
     setAngkatan(profile.angkatan || '2025');
     setKamarAsrama(profile.kamar_asrama || 'Al-Ghazali 03');
     setWaliSantri(profile.wali_santri || '');
@@ -78,19 +108,69 @@ export const SantriProfilePage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    const computedTtl =
+      tempatLahir.trim() && tanggalLahir.trim()
+        ? `${tempatLahir.trim()}, ${tanggalLahir.trim()}`
+        : tempatLahir.trim() || tanggalLahir.trim() || null;
+    const safeFoto = isSafeAvatarUrl(fotoUrl) ? fotoUrl.trim() : getDefaultSantriAvatar(kelas);
     await updateSantriProfile({
       full_name: fullName.trim() || 'Santri SMP Plus JM',
-      nis: nis.trim(),
-      kelas,
+      tempat_lahir: tempatLahir.trim() || null,
+      tanggal_lahir: tanggalLahir.trim() || null,
+      ttl: computedTtl,
+      alamat_lengkap: alamatLengkap.trim() || null,
       angkatan: angkatan.trim(),
       kamar_asrama: kamarAsrama,
       wali_santri: waliSantri.trim(),
       no_wa_wali: noWaWali.trim(),
       hafalan_juz: Math.max(0, Math.min(30, Number(hafalanJuz) || 0)),
-      foto_url: fotoUrl.trim() || null,
+      foto_url: safeFoto,
       bio: bioJson,
     });
     setSaving(false);
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwError(null);
+    setPwSuccess(null);
+
+    if (newPassword.length < 8) {
+      setPwError('Kata sandi baru minimal 8 karakter.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwError('Konfirmasi kata sandi tidak cocok.');
+      return;
+    }
+    if (!isSupabaseConfigured() || !user) {
+      setPwError('Sesi login tidak aktif. Silakan masuk ulang terlebih dahulu.');
+      return;
+    }
+
+    setUpdatingPw(true);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      setUpdatingPw(false);
+      setPwError(error.message || 'Gagal memperbarui kata sandi.');
+      return;
+    }
+
+    await (supabase as any)
+      .from('admin_profiles')
+      .update({
+        must_change_password: false,
+        last_password_change: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', user.id);
+
+    await updateAuthProfile({ must_change_password: false });
+    setNewPassword('');
+    setConfirmPassword('');
+    setUpdatingPw(false);
+    setPwSuccess('Kata sandi berhasil diperbarui. Gunakan kata sandi baru ini pada login berikutnya.');
+    showToast('Kata Sandi Diperbarui', 'Akun santri Anda kini terlindungi dengan kata sandi pribadi.');
   };
 
   if (loading) {
@@ -109,12 +189,9 @@ export const SantriProfilePage: React.FC = () => {
         <div className="flex items-center gap-4">
           <div className="relative group">
             <img
-              src={
-                fotoUrl ||
-                'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=300&q=80'
-              }
+              src={fotoUrl || getDefaultSantriAvatar(kelas)}
               alt={fullName}
-              className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-[#115E59]/30 shadow-sm"
+              className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-[#115E59]/30 shadow-sm bg-emerald-50"
             />
             <button
               type="button"
@@ -145,8 +222,7 @@ export const SantriProfilePage: React.FC = () => {
             </div>
             <h2 className="text-lg sm:text-xl font-black text-slate-900">{fullName}</h2>
             <p className="text-xs text-slate-500">
-              NIS: <strong>{nis || '-'}</strong> • Kelas: <strong>{kelas}</strong> • Asrama:{' '}
-              <strong>{kamarAsrama}</strong>
+              NISN: <strong>{nis || '-'}</strong> • Username: <strong>@{profile.username || nis || '-'}</strong> • <strong>{kelas}</strong>
             </p>
           </div>
         </div>
@@ -192,16 +268,15 @@ export const SantriProfilePage: React.FC = () => {
 
             <div>
               <label htmlFor="santri-nis" className="block text-xs font-bold text-slate-700 mb-1">
-                Nomor Induk Santri (NIS / NISN)
+                NISN (Dikelola Tata Usaha)
               </label>
               <input
                 id="santri-nis"
                 type="text"
-                required
+                readOnly
+                disabled
                 value={nis}
-                onChange={(e) => setNis(e.target.value)}
-                placeholder="Contoh: 70045189-089"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium focus:outline-none focus:border-[#115E59]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-600 text-sm font-mono font-semibold cursor-not-allowed"
               />
             </div>
 
@@ -214,20 +289,20 @@ export const SantriProfilePage: React.FC = () => {
                 type="text"
                 value={angkatan}
                 onChange={(e) => setAngkatan(e.target.value)}
-                placeholder="2025"
+                placeholder="2026/2027"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium focus:outline-none focus:border-[#115E59]"
               />
             </div>
 
             <div>
               <label htmlFor="santri-kelas" className="block text-xs font-bold text-slate-700 mb-1">
-                Kelas SMP Plus JM
+                Kelas SMP Plus JM (Dikelola Tata Usaha)
               </label>
               <select
                 id="santri-kelas"
                 value={kelas}
-                onChange={(e) => setKelas(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:outline-none focus:border-[#115E59]"
+                disabled
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-100 text-slate-600 cursor-not-allowed"
               >
                 {KELAS_OPTIONS.map((k) => (
                   <option key={k} value={k}>
@@ -253,6 +328,47 @@ export const SantriProfilePage: React.FC = () => {
                   </option>
                 ))}
               </select>
+            </div>
+
+            <div>
+              <label htmlFor="santri-tempat-lahir" className="block text-xs font-bold text-slate-700 mb-1">
+                Tempat Lahir
+              </label>
+              <input
+                id="santri-tempat-lahir"
+                type="text"
+                value={tempatLahir}
+                onChange={(e) => setTempatLahir(e.target.value)}
+                placeholder="Gresik"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium focus:outline-none focus:border-[#115E59]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="santri-tanggal-lahir" className="block text-xs font-bold text-slate-700 mb-1">
+                Tanggal Lahir
+              </label>
+              <input
+                id="santri-tanggal-lahir"
+                type="date"
+                value={/^\d{4}-\d{2}-\d{2}$/.test(tanggalLahir) ? tanggalLahir : ''}
+                onChange={(e) => setTanggalLahir(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium focus:outline-none focus:border-[#115E59]"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label htmlFor="santri-alamat" className="block text-xs font-bold text-slate-700 mb-1">
+                Alamat Lengkap
+              </label>
+              <input
+                id="santri-alamat"
+                type="text"
+                value={alamatLengkap}
+                onChange={(e) => setAlamatLengkap(e.target.value)}
+                placeholder="Desa/Kel., Kecamatan, Kabupaten"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium focus:outline-none focus:border-[#115E59]"
+              />
             </div>
 
             <div>
@@ -375,6 +491,112 @@ export const SantriProfilePage: React.FC = () => {
           </div>
         </div>
       </form>
+
+      {/* Keamanan Akun: Ubah Kata Sandi Login */}
+      <section
+        id="keamanan-akun"
+        aria-label="Keamanan Akun dan Ubah Kata Sandi"
+        className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 grid place-items-center shrink-0">
+              <KeyRound className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                Keamanan Akun • Ubah Kata Sandi Login
+              </h3>
+              <p className="text-xs text-slate-500">
+                Login dengan Username / NISN <strong className="font-mono">{profile.username || nis || '-'}</strong>.
+                {authProfile?.must_change_password
+                  ? ' Anda masih menggunakan kata sandi awal — segera ganti demi keamanan.'
+                  : ' Gunakan minimal 8 karakter kombinasi huruf dan angka.'}
+              </p>
+            </div>
+          </div>
+          {authProfile?.must_change_password && (
+            <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold">
+              Wajib Ganti Sandi Awal
+            </span>
+          )}
+        </div>
+
+        <form onSubmit={handleChangePassword} className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-end">
+          <div>
+            <label htmlFor="santri-new-pw" className="block text-xs font-bold text-slate-700 mb-1">
+              Kata Sandi Baru (min. 8 karakter)
+            </label>
+            <div className="relative">
+              <input
+                id="santri-new-pw"
+                type={showNewPw ? 'text' : 'password'}
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Minimal 8 karakter"
+                className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#115E59]"
+              />
+              <button
+                type="button"
+                onClick={() => setShowNewPw((v) => !v)}
+                aria-label={showNewPw ? 'Sembunyikan sandi' : 'Tampilkan sandi'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="santri-confirm-pw" className="block text-xs font-bold text-slate-700 mb-1">
+              Ulangi Kata Sandi Baru
+            </label>
+            <input
+              id="santri-confirm-pw"
+              type={showNewPw ? 'text' : 'password'}
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Ketik ulang kata sandi"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#115E59]"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={updatingPw}
+            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#115E59] hover:bg-emerald-900 disabled:opacity-50 text-xs font-extrabold text-white inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+          >
+            {updatingPw ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Memperbarui...</span>
+              </>
+            ) : (
+              <>
+                <Lock className="w-3.5 h-3.5 text-amber-300" />
+                <span>Simpan Kata Sandi Baru</span>
+              </>
+            )}
+          </button>
+        </form>
+
+        {pwError && (
+          <p role="alert" className="text-xs font-semibold text-rose-600">
+            {pwError}
+          </p>
+        )}
+        {pwSuccess && (
+          <p role="status" className="text-xs font-semibold text-emerald-700">
+            {pwSuccess}
+          </p>
+        )}
+      </section>
     </div>
   );
 };
